@@ -153,14 +153,14 @@ fn is(argument: &OsString, expected: &str) -> bool {
 
 pub fn usage() -> String {
     format!(
-        "darkthumbs-linux {version}\n\
+        "AKGThumbs-Linux {version}\n\
          \n\
          Uso:\n\
-           darkthumbs-linux <archivo> <salida.png> <tamaño>\n\
-           darkthumbs-linux --list <archivo>\n\
-           darkthumbs-linux --info <archivo>\n\
-           darkthumbs-linux --warm <archivo|directorio> [tamaño]\n\
-           darkthumbs-linux --cache <archivo|directorio> [tamaño]\n\
+           AKGThumbs-Linux <archivo> <salida.png> <tamaño>\n\
+           AKGThumbs-Linux --list <archivo>\n\
+           AKGThumbs-Linux --info <archivo>\n\
+           AKGThumbs-Linux --warm <archivo|directorio> [tamaño]\n\
+           AKGThumbs-Linux --cache <archivo|directorio> [tamaño]\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\

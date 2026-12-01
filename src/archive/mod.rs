@@ -87,7 +87,7 @@ mod tests {
 
     fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
         let directory = std::env::temp_dir().join(format!(
-            "darkthumbs-detect-{}-{name}",
+            "akgthumbs-detect-{}-{name}",
             std::process::id()
         ));
         std::fs::create_dir_all(&directory).unwrap();

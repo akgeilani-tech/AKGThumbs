@@ -30,6 +30,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "akgthumbs-linux"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "md-5",
+ "png",
+ "sevenz-rust2",
+ "unrar",
+ "zip",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -258,18 +270,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
 dependencies = [
  "cmov",
-]
-
-[[package]]
-name = "darkthumbs-linux"
-version = "0.1.0"
-dependencies = [
- "image",
- "md-5",
- "png",
- "sevenz-rust2",
- "unrar",
- "zip",
 ]
 
 [[package]]

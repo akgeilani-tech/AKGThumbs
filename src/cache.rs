@@ -18,7 +18,7 @@ use crate::{thumb, Error, Result};
 /// Niveles de la caché de KIO, de menor a mayor resolución.
 const TIERS: [&str; 4] = ["normal", "large", "x-large", "xx-large"];
 
-const SOFTWARE: &str = "KDE Thumbnail Generator DarkThumbs (7z, RAR, ZIP, EPUB)";
+const SOFTWARE: &str = "KDE Thumbnail Generator AKGThumbs-Linux (7z, RAR, ZIP, EPUB)";
 const SEVENZ_MIME: &str = "application/x-7z-compressed";
 
 #[derive(Debug)]
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn rejects_non_sevenz_and_small_archives() {
         let directory = std::env::temp_dir().join(format!(
-            "darkthumbs-eligible-test-{}",
+            "akgthumbs-eligible-test-{}",
             std::process::id()
         ));
         fs::create_dir_all(&directory).unwrap();
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn detects_current_and_stale_entries() {
         let directory = std::env::temp_dir().join(format!(
-            "darkthumbs-cache-test-{}",
+            "akgthumbs-cache-test-{}",
             std::process::id()
         ));
         fs::create_dir_all(&directory).unwrap();

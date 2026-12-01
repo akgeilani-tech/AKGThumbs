@@ -1,4 +1,4 @@
-//! darkthumbs-linux: miniaturas rápidas para archivos comprimidos en KDE Plasma.
+//! AKGThumbs-Linux: miniaturas rápidas para archivos comprimidos en KDE Plasma.
 //!
 //! La estrategia es la de DarkThumbs: listar solo los metadatos del archivo,
 //! elegir una única imagen candidata y extraerla sin descomprimir el resto.

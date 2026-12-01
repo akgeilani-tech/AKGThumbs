@@ -1,9 +1,9 @@
-use darkthumbs_linux::archive;
-use darkthumbs_linux::cache;
-use darkthumbs_linux::cli::{self, Command};
-use darkthumbs_linux::config;
-use darkthumbs_linux::select;
-use darkthumbs_linux::{thumb, Error, Result};
+use akgthumbs_linux::archive;
+use akgthumbs_linux::cache;
+use akgthumbs_linux::cli::{self, Command};
+use akgthumbs_linux::config;
+use akgthumbs_linux::select;
+use akgthumbs_linux::{thumb, Error, Result};
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ fn main() {
                 std::process::exit(2);
             }
             other => {
-                eprintln!("darkthumbs-linux: {other}");
+                eprintln!("AKGThumbs-Linux: {other}");
                 std::process::exit(1);
             }
         }
@@ -199,7 +199,7 @@ fn warm_one(input: &Path, size: u32) -> Result<Duration> {
         .map(|value| value.as_nanos())
         .unwrap_or(0);
     let output = std::env::temp_dir().join(format!(
-        "darkthumbs-warm-{}-{stamp}.png",
+        "akgthumbs-warm-{}-{stamp}.png",
         std::process::id()
     ));
 

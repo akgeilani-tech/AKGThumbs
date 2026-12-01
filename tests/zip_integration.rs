@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
 
-use darkthumbs_linux::{archive, thumb};
+use akgthumbs_linux::{archive, thumb};
 
 fn temp_dir(tag: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now()
@@ -10,7 +10,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .unwrap()
         .as_nanos();
     let directory = std::env::temp_dir().join(format!(
-        "darkthumbs-linux-{tag}-{}-{nanos}",
+        "akgthumbs-linux-{tag}-{}-{nanos}",
         std::process::id()
     ));
     fs::create_dir_all(&directory).unwrap();
@@ -80,7 +80,7 @@ fn prefers_cover_named_entry() {
     }
 
     let info = archive::list(&archive_path).unwrap();
-    let chosen = darkthumbs_linux::select::choose_index(&info).unwrap();
+    let chosen = akgthumbs_linux::select::choose_index(&info).unwrap();
     assert_eq!(info[chosen].name, "cover.png");
 
     fs::remove_dir_all(&directory).unwrap();
@@ -109,7 +109,7 @@ fn cache_mode_skips_small_zip() {
     let archive_path = directory.join("small.cbz");
     write_test_zip(&archive_path, &directory);
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_darkthumbs-linux"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_AKGThumbs-Linux"))
         .arg("--cache")
         .arg(&archive_path)
         .output()
@@ -127,14 +127,14 @@ fn warm_mode_succeeds_on_file_and_directory() {
     let archive_path = directory.join("warm.cbz");
     write_test_zip(&archive_path, &directory);
 
-    let status = std::process::Command::new(env!("CARGO_BIN_EXE_darkthumbs-linux"))
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_AKGThumbs-Linux"))
         .arg("--warm")
         .arg(&archive_path)
         .status()
         .unwrap();
     assert!(status.success());
 
-    let status = std::process::Command::new(env!("CARGO_BIN_EXE_darkthumbs-linux"))
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_AKGThumbs-Linux"))
         .arg("--warm")
         .arg(&directory)
         .status()
