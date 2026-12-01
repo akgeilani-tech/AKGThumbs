@@ -1,0 +1,283 @@
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use crate::{Error, Result};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Command {
+    Thumbnail {
+        input: PathBuf,
+        output: PathBuf,
+        size: u32,
+    },
+    List {
+        input: PathBuf,
+    },
+    Info {
+        input: PathBuf,
+    },
+    Warm {
+        input: PathBuf,
+        size: u32,
+    },
+    Cache {
+        input: PathBuf,
+        size: u32,
+    },
+    Help,
+}
+
+pub fn parse() -> Result<Command> {
+    parse_from(std::env::args_os().skip(1))
+}
+
+pub fn parse_from<I>(arguments: I) -> Result<Command>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut arguments = arguments.into_iter();
+    let Some(first) = arguments.next() else {
+        return Ok(Command::Help);
+    };
+
+    if is(&first, "-h") || is(&first, "--help") {
+        return Ok(Command::Help);
+    }
+
+    if is(&first, "-l") || is(&first, "--list") {
+        let input = arguments
+            .next()
+            .ok_or_else(|| Error::Usage(usage()))?;
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::List {
+            input: PathBuf::from(input),
+        });
+    }
+
+    if is(&first, "-i") || is(&first, "--info") {
+        let input = arguments
+            .next()
+            .ok_or_else(|| Error::Usage(usage()))?;
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::Info {
+            input: PathBuf::from(input),
+        });
+    }
+
+    if is(&first, "-w") || is(&first, "--warm") {
+        let input = arguments
+            .next()
+            .ok_or_else(|| Error::Usage(usage()))?;
+        let size = match arguments.next() {
+            Some(value) => value
+                .to_str()
+                .and_then(|value| value.parse::<u32>().ok())
+                .ok_or_else(|| {
+                    Error::Usage(format!(
+                        "tamaño inválido: {value:?}\n{}",
+                        usage()
+                    ))
+                })?,
+            None => crate::config::DEFAULT_SIZE,
+        };
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::Warm {
+            input: PathBuf::from(input),
+            size,
+        });
+    }
+
+    if is(&first, "-c") || is(&first, "--cache") {
+        let input = arguments
+            .next()
+            .ok_or_else(|| Error::Usage(usage()))?;
+        let size = match arguments.next() {
+            Some(value) => value
+                .to_str()
+                .and_then(|value| value.parse::<u32>().ok())
+                .ok_or_else(|| {
+                    Error::Usage(format!(
+                        "tamaño inválido: {value:?}\n{}",
+                        usage()
+                    ))
+                })?,
+            None => crate::config::DEFAULT_SIZE,
+        };
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::Cache {
+            input: PathBuf::from(input),
+            size,
+        });
+    }
+
+    let input = PathBuf::from(first);
+    let output = arguments
+        .next()
+        .ok_or_else(|| Error::Usage(usage()))?;
+    let size = arguments
+        .next()
+        .ok_or_else(|| Error::Usage(usage()))?;
+
+    if arguments.next().is_some() {
+        return Err(Error::Usage(usage()));
+    }
+
+    let size = size
+        .to_str()
+        .and_then(|value| value.parse::<u32>().ok())
+        .ok_or_else(|| {
+            Error::Usage(format!(
+                "tamaño inválido: {size:?}\n{}",
+                usage()
+            ))
+        })?;
+
+    Ok(Command::Thumbnail {
+        input,
+        output: PathBuf::from(output),
+        size,
+    })
+}
+
+fn is(argument: &OsString, expected: &str) -> bool {
+    argument.to_str() == Some(expected)
+}
+
+pub fn usage() -> String {
+    format!(
+        "darkthumbs-linux {version}\n\
+         \n\
+         Uso:\n\
+           darkthumbs-linux <archivo> <salida.png> <tamaño>\n\
+           darkthumbs-linux --list <archivo>\n\
+           darkthumbs-linux --info <archivo>\n\
+           darkthumbs-linux --warm <archivo|directorio> [tamaño]\n\
+           darkthumbs-linux --cache <archivo|directorio> [tamaño]\n\
+         \n\
+         Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
+         El tamaño es el lado máximo de la miniatura en píxeles.\n\
+         --warm extrae una vez sin límite de tiempo para que Dolphin\n\
+         complete la siguiente petición dentro de sus 5 segundos.\n\
+         --cache precalcula la miniatura de 7z sólidos >= 100 MB en la\n\
+         caché de KIO para que Dolphin la muestre al instante.",
+        version = env!("CARGO_PKG_VERSION")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(values: &[&str]) -> Vec<OsString> {
+        values.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn parses_thumbnail_mode() {
+        assert_eq!(
+            parse_from(args(&["a.cbz", "out.png", "256"])).unwrap(),
+            Command::Thumbnail {
+                input: PathBuf::from("a.cbz"),
+                output: PathBuf::from("out.png"),
+                size: 256,
+            }
+        );
+    }
+
+    #[test]
+    fn parses_list_and_info() {
+        assert_eq!(
+            parse_from(args(&["--list", "a.7z"])).unwrap(),
+            Command::List {
+                input: PathBuf::from("a.7z"),
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--info", "a.rar"])).unwrap(),
+            Command::Info {
+                input: PathBuf::from("a.rar"),
+            }
+        );
+    }
+
+    #[test]
+    fn parses_warm_mode() {
+        assert_eq!(
+            parse_from(args(&["--warm", "a.7z"])).unwrap(),
+            Command::Warm {
+                input: PathBuf::from("a.7z"),
+                size: crate::config::DEFAULT_SIZE,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--warm", "a.7z", "128"])).unwrap(),
+            Command::Warm {
+                input: PathBuf::from("a.7z"),
+                size: 128,
+            }
+        );
+        assert!(matches!(
+            parse_from(args(&["--warm"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--warm", "a.7z", "abc"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--warm", "a.7z", "128", "extra"])),
+            Err(Error::Usage(_))
+        ));
+    }
+
+    #[test]
+    fn parses_cache_mode() {
+        assert_eq!(
+            parse_from(args(&["--cache", "a.7z"])).unwrap(),
+            Command::Cache {
+                input: PathBuf::from("a.7z"),
+                size: crate::config::DEFAULT_SIZE,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--cache", "a.7z", "512"])).unwrap(),
+            Command::Cache {
+                input: PathBuf::from("a.7z"),
+                size: 512,
+            }
+        );
+        assert!(matches!(
+            parse_from(args(&["--cache"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--cache", "a.7z", "abc"])),
+            Err(Error::Usage(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_arguments_and_bad_size() {
+        assert!(matches!(
+            parse_from(args(&["a.cbz"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["a.cbz", "out.png", "abc"])),
+            Err(Error::Usage(_))
+        ));
+    }
+
+    #[test]
+    fn no_arguments_shows_help() {
+        assert_eq!(parse_from(Vec::<OsString>::new()).unwrap(), Command::Help);
+    }
+}

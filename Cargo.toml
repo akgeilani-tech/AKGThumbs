@@ -1,0 +1,55 @@
+[package]
+name = "darkthumbs-linux"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+description = "Generador rápido de miniaturas para archivos 7z/RAR/ZIP en KDE Plasma"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+
+[dependencies]
+# Decodificación de imágenes y escalado (JPEG, PNG, WebP, GIF, TIFF, BMP, ICO).
+image = { version = "0.25", default-features = false, features = [
+    "bmp",
+    "gif",
+    "ico",
+    "jpeg",
+    "png",
+    "tiff",
+    "webp",
+] }
+
+# 7z/CB7: implementación pura en Rust, sin dependencias del sistema.
+sevenz-rust2 = { version = "0.27", default-features = false, features = [
+    "aes256",
+    "brotli",
+    "bzip2",
+    "deflate",
+    "lz4",
+    "ppmd",
+    "util",
+    "zstd",
+] }
+
+# RAR/CBR: bindings al UnRAR oficial de RARLAB, compilado estáticamente.
+unrar = "0.5.8"
+
+# ZIP/CBZ/EPUB: acceso aleatorio al directorio central y descompresión de una entrada.
+zip = { version = "9", default-features = false, features = [
+    "aes-crypto",
+    "bzip2",
+    "deflate",
+    "deflate64",
+    "lzma",
+    "ppmd",
+    "xz",
+    "zstd",
+] }
+
+# Clave de la caché de KIO (MD5 del URI codificado por Qt) y chunks tEXt.
+md-5 = "0.10"
+png = "0.18"
+
+[profile.release]
+lto = "thin"
+strip = true

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tipo MIME de usuario que solo sirve como etiqueta legible.
+
+  KIO nombra los thumbnailers externos con el comentario de su primer MIME, así
+  que sin esto la casilla de "Vistas previas" de Dolphin aparecería como
+  "archivador 7-zip". Este tipo no tiene glob ni magic: no se asigna a ningún
+  archivo y no altera asociaciones.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-darkthumbs-archive">
+    <comment>DarkThumbs (7z, RAR, ZIP, EPUB)</comment>
+  </mime-type>
+</mime-info>

@@ -1,0 +1,153 @@
+# darkthumbs-linux
+
+Generador rápido de miniaturas para archivos comprimidos en **KDE Plasma 6**
+(Wayland o X11) y Dolphin. Soporta **7z/CB7**, **RAR/CBR**, **ZIP/CBZ** y
+**EPUB**.
+
+El diseño sigue la idea principal de
+[DarkThumbs](https://github.com/fire-eggs/DarkThumbs): no descomprimir el
+archivo completo, sino **listar solo los metadatos**, elegir **una única
+imagen** (preferentemente `cover`) y extraer únicamente esa entrada. Así el
+coste no depende del tamaño total del archivo.
+
+## Formatos y motores
+
+| Formato | Crate | Estrategia |
+|---|---|---|
+| ZIP / CBZ / EPUB | `zip` 9 | Directorio central + descompresión de una entrada |
+| 7z / CB7 | `sevenz-rust2` 0.27 | Lectura de metadatos + decodificación del bloque necesario |
+| RAR / CBR | `unrar` 0.5.8 | UnRAR oficial de RARLAB, compilado estáticamente |
+| Imágenes | `image` 0.25 | JPEG, PNG, WebP, GIF, TIFF, BMP, ICO |
+
+No se usan descompresores genéricos (`libarchive`, `7z` como proceso externo)
+porque añaden dependencias, procesos y latencia.
+
+## Compilar
+
+Requiere Rust estable (probado con `rustc 1.100.1`) y un compilador de C++
+para `unrar`.
+
+```sh
+cargo build --release
+```
+
+El binario queda en `target/release/darkthumbs-linux`.
+
+## Instalar en el usuario
+
+```sh
+./scripts/install.sh
+```
+
+Copia el binario a `~/.local/bin` y genera el archivo `.thumbnailer` en
+`~/.local/share/thumbnailers`. No usa `sudo`. El instalador parte de
+`data/darkthumbs-linux.thumbnailer`, sustituye el marcador `@BINDIR@` por la
+ruta absoluta real de `BIN_DIR` y escribe el resultado final. Así KIO encuentra
+el binario aunque `~/.local/bin` no esté en el `PATH` de la sesión gráfica.
+Después, reinicia Dolphin.
+
+Desinstalar:
+
+```sh
+./scripts/uninstall.sh
+```
+
+## Uso
+
+```sh
+# Protocolo de thumbnailer: entrada, salida PNG, tamaño máximo
+darkthumbs-linux archivo.cbz /tmp/miniatura.png 256
+
+# Diagnóstico
+darkthumbs-linux --list archivo.7z
+darkthumbs-linux --info archivo.rar
+
+# Calentar un archivo o una carpeta (ver más abajo)
+darkthumbs-linux --warm archivo.7z
+darkthumbs-linux --warm /ruta/con/modelos
+
+# Precalcular en la caché de KIO (solo 7z sólidos >= 100 MB)
+darkthumbs-linux --cache archivo.7z
+darkthumbs-linux --cache /ruta/con/modelos
+```
+
+### Cuando Dolphin no llega a tiempo
+
+KIO limita cada miniatura a **5 segundos fijos** y, al vencer, mata el proceso
+y no guarda nada. Un 7z sólido puede superarlo en frío porque hay que
+descomprimir hasta la imagen elegida.
+
+Hay dos herramientas:
+
+- `--warm`: hace la extracción una vez sin límite. Deja el archivo en la caché
+  del sistema y la siguiente petición de Dolphin suele caber en 5 s. Después
+  hay que pulsar F5. Sirve si el tiempo en caliente es menor de 5 s.
+- `--cache`: además escribe el PNG en la caché de KIO con la clave y los
+  metadatos correctos. Dolphin la muestra al instante, sin F5 y sin volver a
+  decodificar. Solo actúa sobre **7z sólidos de 100 MB o más**; el resto se
+  omite. Si la entrada ya está vigente, termina en milisegundos.
+
+`--cache` replica el MD5 del URI codificado por Qt y escribe en los cuatro
+niveles (`normal`, `large`, `x-large`, `xx-large`), así que funciona con
+cualquier escalado o tamaño de icono.
+
+KDE invoca el binario mediante
+`~/.local/share/thumbnailers/darkthumbs-linux.thumbnailer`. El archivo
+instalado contiene una ruta absoluta, por ejemplo:
+
+```ini
+TryExec=/home/usuario/.local/bin/darkthumbs-linux
+Exec=/home/usuario/.local/bin/darkthumbs-linux %i %o %s
+```
+
+## Selección de la imagen
+
+1. Se ignoran directorios, entradas cifradas, archivos de 0 bytes y mayores
+   de 32 MB.
+2. Se ignoran `__MACOSX/` y los archivos `._*` de macOS.
+3. Se aceptan solo extensiones de imagen conocidas.
+4. Se prefiere un nombre que contenga `cover`.
+5. En empate se aplica orden natural (`2.png` antes que `10.png`).
+
+## Limitaciones actuales
+
+- **RAR sólido**: se rechaza, igual que DarkThumbs, porque extraer una entrada
+  obliga a descomprimir las anteriores.
+- **RAR multivolumen**: no probado.
+- **Archivos cifrados**: no se genera miniatura (no hay diálogo de contraseña).
+- **7z sólido**: funciona, pero puede ser lento si la imagen elegida está al
+  final del bloque. Si supera los 5 s de KIO, usar `--cache` (7z sólidos de
+  100 MB o más) o `--warm` seguido de F5 para los demás.
+- **EPUB**: se trata como ZIP y se elige la primera imagen; no se parsea el
+  `container.xml`/OPF todavía.
+- No hay plugin KIO nativo: se usa el estándar `.thumbnailer`, disponible en
+  KIO ≥ 6.6. Un plugin C++/FFI queda como optimización futura.
+
+## Estructura
+
+```text
+src/
+├── src/
+│   ├── main.rs          CLI y modos --list/--info
+│   ├── lib.rs
+│   ├── cli.rs           parseo de argumentos
+│   ├── cache.rs         precálculo en la caché de KIO (7z sólidos grandes)
+│   ├── config.rs        límites y extensiones
+│   ├── error.rs
+│   ├── select.rs        filtros, cover y orden natural
+│   ├── thumb.rs         decodificación, escalado y PNG
+│   └── archive/
+│       ├── mod.rs       detección por firma/extensión
+│       ├── zip.rs
+│       ├── sevenz.rs
+│       └── rar.rs
+├── data/darkthumbs-linux.thumbnailer   plantilla con @BINDIR@
+├── scripts/install.sh                  genera el .thumbnailer con ruta absoluta
+├── scripts/uninstall.sh
+└── tests/zip_integration.rs
+```
+
+## Licencia
+
+MIT OR Apache-2.0. `unrar` incorpora el código de RARLAB con su propia
+licencia; solo se usa para extraer, nunca para crear archivos RAR.

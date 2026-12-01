@@ -1,0 +1,14 @@
+//! darkthumbs-linux: miniaturas rápidas para archivos comprimidos en KDE Plasma.
+//!
+//! La estrategia es la de DarkThumbs: listar solo los metadatos del archivo,
+//! elegir una única imagen candidata y extraerla sin descomprimir el resto.
+
+pub mod archive;
+pub mod cache;
+pub mod cli;
+pub mod config;
+pub mod error;
+pub mod select;
+pub mod thumb;
+
+pub use error::{Error, Result};

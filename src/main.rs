@@ -1,0 +1,268 @@
+use darkthumbs_linux::archive;
+use darkthumbs_linux::cache;
+use darkthumbs_linux::cli::{self, Command};
+use darkthumbs_linux::config;
+use darkthumbs_linux::select;
+use darkthumbs_linux::{thumb, Error, Result};
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Límite fijo que KIO aplica a cada miniatura (`m_timeoutTimer->start(5s)`).
+const KIO_TIMEOUT_SECS: f64 = 5.0;
+
+fn main() {
+    if let Err(error) = run() {
+        match error {
+            Error::Usage(message) => {
+                eprintln!("{message}");
+                std::process::exit(2);
+            }
+            other => {
+                eprintln!("darkthumbs-linux: {other}");
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+fn run() -> Result<()> {
+    match cli::parse()? {
+        Command::Help => {
+            println!("{}", cli::usage());
+            Ok(())
+        }
+        Command::Thumbnail {
+            input,
+            output,
+            size,
+        } => {
+            let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            let data = archive::extract_cover(&input)?;
+            thumb::make_thumbnail(&data, size, &output)?;
+            Ok(())
+        }
+        Command::List { input } => {
+            let kind = archive::detect(&input)?;
+            let entries = archive::list(&input)?;
+            println!("# {} ({})", input.display(), kind.name());
+            for entry in entries {
+                let kind = if entry.is_dir { "d" } else { "f" };
+                println!("{kind}\t{}\t{}", entry.size, entry.name);
+            }
+            Ok(())
+        }
+        Command::Info { input } => {
+            let kind = archive::detect(&input)?;
+            let entries = archive::list(&input)?;
+            println!("archivo: {}", input.display());
+            println!("formato: {}", kind.name());
+            println!("entradas: {}", entries.len());
+            match select::choose_index(&entries) {
+                Some(index) => {
+                    let entry = &entries[index];
+                    println!("elegida: {} ({} bytes)", entry.name, entry.size);
+                }
+                None => println!("elegida: ninguna"),
+            }
+            Ok(())
+        }
+        Command::Warm { input, size } => {
+            let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            if input.is_dir() {
+                warm_directory(&input, size)
+            } else {
+                let elapsed = warm_one(&input, size)?;
+                let seconds = elapsed.as_secs_f64();
+                println!("calentado: {} en {seconds:.2} s", input.display());
+                if seconds >= KIO_TIMEOUT_SECS {
+                    println!(
+                        "aviso: este intento incluye la lectura del disco. Si al repetir \
+                         --warm sigue por encima de 5 s, Dolphin no podrá generarla ni con \
+                         la caché del sistema caliente: haría falta precalcular la miniatura."
+                    );
+                } else {
+                    println!(
+                        "Abre la carpeta en Dolphin y pulsa F5; la miniatura debería \
+                         generarse dentro del límite de 5 s."
+                    );
+                }
+                Ok(())
+            }
+        }
+        Command::Cache { input, size } => {
+            let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            if input.is_dir() {
+                cache_directory(&input, size)
+            } else {
+                cache_one(&input, size)
+            }
+        }
+    }
+}
+
+fn cache_one(input: &Path, size: u32) -> Result<()> {
+    let path = cache::absolute(input)?;
+    if !cache::is_eligible(&path)? {
+        println!(
+            "omitida: {} (no es un 7z sólido de al menos {} MB)",
+            path.display(),
+            config::PRECACHE_MIN_BYTES / (1024 * 1024)
+        );
+        return Ok(());
+    }
+
+    let outcome = cache::precache(&path, size)?;
+    if outcome.already_cached {
+        println!("ya en caché: {} (4 niveles)", path.display());
+    } else {
+        println!(
+            "precalculada: {} en {:.2} s ({} niveles)",
+            path.display(),
+            outcome.elapsed.as_secs_f64(),
+            outcome.written
+        );
+    }
+    Ok(())
+}
+
+fn cache_directory(directory: &Path, size: u32) -> Result<()> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(directory)?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && archive::detect(path).is_ok())
+        .collect();
+    files.sort();
+
+    if files.is_empty() {
+        println!(
+            "no hay archivos comprimidos compatibles en {}",
+            directory.display()
+        );
+        return Ok(());
+    }
+
+    let mut calculated = 0;
+    let mut already = 0;
+    let mut skipped = 0;
+    let mut errors = 0;
+
+    for path in &files {
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("?");
+        match cache::is_eligible(path) {
+            Ok(false) => skipped += 1,
+            Ok(true) => match cache::precache(path, size) {
+                Ok(outcome) if outcome.already_cached => {
+                    already += 1;
+                    println!("  ya en caché  {name}");
+                }
+                Ok(outcome) => {
+                    calculated += 1;
+                    println!(
+                        "  {:>6.2} s  {name}",
+                        outcome.elapsed.as_secs_f64()
+                    );
+                }
+                Err(error) => {
+                    errors += 1;
+                    println!("  error     {name}: {error}");
+                }
+            },
+            Err(error) => {
+                errors += 1;
+                println!("  error     {name}: {error}");
+            }
+        }
+    }
+
+    println!(
+        "\n{calculated} precalculadas, {already} ya en caché, {skipped} omitidas, \
+         {errors} errores en {}.",
+        directory.display()
+    );
+    Ok(())
+}
+
+/// Extrae y decodifica como lo haría KIO, pero sin límite de tiempo y sin
+/// escribir la miniatura en la caché. Al terminar, las páginas del archivo
+/// quedan en la caché del sistema y la siguiente petición de Dolphin suele
+/// caber en sus 5 segundos.
+fn warm_one(input: &Path, size: u32) -> Result<Duration> {
+    let start = Instant::now();
+    let data = archive::extract_cover(input)?;
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0);
+    let output = std::env::temp_dir().join(format!(
+        "darkthumbs-warm-{}-{stamp}.png",
+        std::process::id()
+    ));
+
+    let rendered = thumb::make_thumbnail(&data, size, &output);
+    let _ = std::fs::remove_file(&output);
+    rendered?;
+
+    Ok(start.elapsed())
+}
+
+fn warm_directory(directory: &Path, size: u32) -> Result<()> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(directory)?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && archive::detect(path).is_ok())
+        .collect();
+    files.sort();
+
+    if files.is_empty() {
+        println!(
+            "no hay archivos comprimidos compatibles en {}",
+            directory.display()
+        );
+        return Ok(());
+    }
+
+    let total = files.len();
+    let mut warmed = 0;
+    let mut slow: Vec<&str> = Vec::new();
+    for path in &files {
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("?");
+        match warm_one(path, size) {
+            Ok(elapsed) => {
+                warmed += 1;
+                let seconds = elapsed.as_secs_f64();
+                println!("  {:>6.2} s  {name}", seconds);
+                if seconds >= KIO_TIMEOUT_SECS {
+                    slow.push(name);
+                }
+            }
+            Err(error) => println!("  error     {name}: {error}"),
+        }
+    }
+
+    println!(
+        "\n{warmed}/{total} calentados en {}.",
+        directory.display()
+    );
+    if slow.is_empty() {
+        println!("Pulsa F5 en Dolphin; deberían generarse dentro del límite de 5 s.");
+    } else {
+        println!(
+            "aviso: {} tardaron >= 5 s (la primera pasada incluye disco). Si al repetir\n\
+             --warm siguen por encima, Dolphin no podrá generarlas ni con la caché\n\
+             caliente; haría falta precalcular esas miniaturas:",
+            slow.len()
+        );
+        for name in slow {
+            println!("  {name}");
+        }
+    }
+    Ok(())
+}
