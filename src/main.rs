@@ -67,12 +67,13 @@ fn run() -> Result<()> {
             }
             Ok(())
         }
-        Command::Warm { input, size } => {
+        Command::Warm { input, size, force } => {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            warn_force(force);
             if input.is_dir() {
-                warm_directory(&input, size)
+                warm_directory(&input, size, force)
             } else {
-                let elapsed = warm_one(&input, size)?;
+                let elapsed = warm_one(&input, size, force)?;
                 let seconds = elapsed.as_secs_f64();
                 println!("calentado: {} en {seconds:.2} s", input.display());
                 if seconds >= KIO_TIMEOUT_SECS {
@@ -90,18 +91,29 @@ fn run() -> Result<()> {
                 Ok(())
             }
         }
-        Command::Cache { input, size } => {
+        Command::Cache { input, size, force } => {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            warn_force(force);
             if input.is_dir() {
-                cache_directory(&input, size)
+                cache_directory(&input, size, force)
             } else {
-                cache_one(&input, size)
+                cache_one(&input, size, force)
             }
         }
     }
 }
 
-fn cache_one(input: &Path, size: u32) -> Result<()> {
+/// Aviso único cuando se omite el presupuesto de bloque sólido.
+fn warn_force(force: bool) {
+    if force {
+        println!(
+            "aviso: --force omite el presupuesto de bloque sólido 7z; un bloque \
+             grande puede consumir varios GB de memoria y provocar OOM."
+        );
+    }
+}
+
+fn cache_one(input: &Path, size: u32, force: bool) -> Result<()> {
     let path = cache::absolute(input)?;
     if !cache::is_eligible(&path)? {
         println!(
@@ -112,7 +124,7 @@ fn cache_one(input: &Path, size: u32) -> Result<()> {
         return Ok(());
     }
 
-    let outcome = cache::precache(&path, size)?;
+    let outcome = cache::precache(&path, size, force)?;
     if outcome.already_cached {
         println!("ya en caché: {} (4 niveles)", path.display());
     } else {
@@ -126,7 +138,7 @@ fn cache_one(input: &Path, size: u32) -> Result<()> {
     Ok(())
 }
 
-fn cache_directory(directory: &Path, size: u32) -> Result<()> {
+fn cache_directory(directory: &Path, size: u32, force: bool) -> Result<()> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(directory)?
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
@@ -154,7 +166,7 @@ fn cache_directory(directory: &Path, size: u32) -> Result<()> {
             .unwrap_or("?");
         match cache::is_eligible(path) {
             Ok(false) => skipped += 1,
-            Ok(true) => match cache::precache(path, size) {
+            Ok(true) => match cache::precache(path, size, force) {
                 Ok(outcome) if outcome.already_cached => {
                     already += 1;
                     println!("  ya en caché  {name}");
@@ -190,9 +202,9 @@ fn cache_directory(directory: &Path, size: u32) -> Result<()> {
 /// escribir la miniatura en la caché. Al terminar, las páginas del archivo
 /// quedan en la caché del sistema y la siguiente petición de Dolphin suele
 /// caber en sus 5 segundos.
-fn warm_one(input: &Path, size: u32) -> Result<Duration> {
+fn warm_one(input: &Path, size: u32, force: bool) -> Result<Duration> {
     let start = Instant::now();
-    let data = archive::extract_cover(input)?;
+    let data = archive::extract_cover_with_force(input, force)?;
 
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -210,7 +222,7 @@ fn warm_one(input: &Path, size: u32) -> Result<Duration> {
     Ok(start.elapsed())
 }
 
-fn warm_directory(directory: &Path, size: u32) -> Result<()> {
+fn warm_directory(directory: &Path, size: u32, force: bool) -> Result<()> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(directory)?
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
@@ -234,7 +246,7 @@ fn warm_directory(directory: &Path, size: u32) -> Result<()> {
             .file_name()
             .and_then(|value| value.to_str())
             .unwrap_or("?");
-        match warm_one(path, size) {
+        match warm_one(path, size, force) {
             Ok(elapsed) => {
                 warmed += 1;
                 let seconds = elapsed.as_secs_f64();

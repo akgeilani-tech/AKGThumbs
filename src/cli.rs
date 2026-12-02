@@ -19,10 +19,12 @@ pub enum Command {
     Warm {
         input: PathBuf,
         size: u32,
+        force: bool,
     },
     Cache {
         input: PathBuf,
         size: u32,
+        force: bool,
     },
     Help,
 }
@@ -69,52 +71,20 @@ where
     }
 
     if is(&first, "-w") || is(&first, "--warm") {
-        let input = arguments
-            .next()
-            .ok_or_else(|| Error::Usage(usage()))?;
-        let size = match arguments.next() {
-            Some(value) => value
-                .to_str()
-                .and_then(|value| value.parse::<u32>().ok())
-                .ok_or_else(|| {
-                    Error::Usage(format!(
-                        "tamaño inválido: {value:?}\n{}",
-                        usage()
-                    ))
-                })?,
-            None => crate::config::DEFAULT_SIZE,
-        };
-        if arguments.next().is_some() {
-            return Err(Error::Usage(usage()));
-        }
+        let (input, size, force) = parse_warm_cache_arguments(arguments)?;
         return Ok(Command::Warm {
             input: PathBuf::from(input),
             size,
+            force,
         });
     }
 
     if is(&first, "-c") || is(&first, "--cache") {
-        let input = arguments
-            .next()
-            .ok_or_else(|| Error::Usage(usage()))?;
-        let size = match arguments.next() {
-            Some(value) => value
-                .to_str()
-                .and_then(|value| value.parse::<u32>().ok())
-                .ok_or_else(|| {
-                    Error::Usage(format!(
-                        "tamaño inválido: {value:?}\n{}",
-                        usage()
-                    ))
-                })?,
-            None => crate::config::DEFAULT_SIZE,
-        };
-        if arguments.next().is_some() {
-            return Err(Error::Usage(usage()));
-        }
+        let (input, size, force) = parse_warm_cache_arguments(arguments)?;
         return Ok(Command::Cache {
             input: PathBuf::from(input),
             size,
+            force,
         });
     }
 
@@ -147,6 +117,42 @@ where
     })
 }
 
+/// Argumentos comunes de `--warm` y `--cache`: `[--force] <entrada> [tamaño]`.
+/// `--force` puede ir en cualquier posición después del modo.
+fn parse_warm_cache_arguments<I>(arguments: I) -> Result<(OsString, u32, bool)>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut force = false;
+    let mut positional = Vec::new();
+    for argument in arguments {
+        if is(&argument, "--force") {
+            force = true;
+        } else {
+            positional.push(argument);
+        }
+    }
+
+    let mut positional = positional.into_iter();
+    let input = positional
+        .next()
+        .ok_or_else(|| Error::Usage(usage()))?;
+    let size = match positional.next() {
+        Some(value) => value
+            .to_str()
+            .and_then(|value| value.parse::<u32>().ok())
+            .ok_or_else(|| {
+                Error::Usage(format!("tamaño inválido: {value:?}\n{}", usage()))
+            })?,
+        None => crate::config::DEFAULT_SIZE,
+    };
+    if positional.next().is_some() {
+        return Err(Error::Usage(usage()));
+    }
+
+    Ok((input, size, force))
+}
+
 fn is(argument: &OsString, expected: &str) -> bool {
     argument.to_str() == Some(expected)
 }
@@ -159,15 +165,18 @@ pub fn usage() -> String {
            AKGThumbs-Linux <archivo> <salida.png> <tamaño>\n\
            AKGThumbs-Linux --list <archivo>\n\
            AKGThumbs-Linux --info <archivo>\n\
-           AKGThumbs-Linux --warm <archivo|directorio> [tamaño]\n\
-           AKGThumbs-Linux --cache <archivo|directorio> [tamaño]\n\
+           AKGThumbs-Linux --warm <archivo|directorio> [tamaño] [--force]\n\
+           AKGThumbs-Linux --cache <archivo|directorio> [tamaño] [--force]\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\
          --warm extrae una vez sin límite de tiempo para que Dolphin\n\
          complete la siguiente petición dentro de sus 5 segundos.\n\
          --cache precalcula la miniatura de 7z sólidos >= 100 MB en la\n\
-         caché de KIO para que Dolphin la muestre al instante.",
+         caché de KIO para que Dolphin la muestre al instante.\n\
+         --force (solo con --warm/--cache) omite el presupuesto de 2 GiB\n\
+         de bloque sólido descomprimido y asume el riesgo de consumir\n\
+         varios GB de memoria.",
         version = env!("CARGO_PKG_VERSION")
     )
 }
@@ -215,6 +224,7 @@ mod tests {
             Command::Warm {
                 input: PathBuf::from("a.7z"),
                 size: crate::config::DEFAULT_SIZE,
+                force: false,
             }
         );
         assert_eq!(
@@ -222,6 +232,15 @@ mod tests {
             Command::Warm {
                 input: PathBuf::from("a.7z"),
                 size: 128,
+                force: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--warm", "--force", "a.7z"])).unwrap(),
+            Command::Warm {
+                input: PathBuf::from("a.7z"),
+                size: crate::config::DEFAULT_SIZE,
+                force: true,
             }
         );
         assert!(matches!(
@@ -245,6 +264,7 @@ mod tests {
             Command::Cache {
                 input: PathBuf::from("a.7z"),
                 size: crate::config::DEFAULT_SIZE,
+                force: false,
             }
         );
         assert_eq!(
@@ -252,6 +272,15 @@ mod tests {
             Command::Cache {
                 input: PathBuf::from("a.7z"),
                 size: 512,
+                force: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--cache", "a.7z", "--force", "512"])).unwrap(),
+            Command::Cache {
+                input: PathBuf::from("a.7z"),
+                size: 512,
+                force: true,
             }
         );
         assert!(matches!(
