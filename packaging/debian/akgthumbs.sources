@@ -1,8 +1,9 @@
 # Fuente APT de AKGThumbs en formato DEB822.
 # El paquete la refresca al instalarse y apt/Discover detectan las versiones
-# publicadas en GitHub Releases.
+# publicadas en GitHub Releases. La suite plana ("/") evita la URL
+# /latest/download/./, que GitHub cachea con la versión anterior.
 Types: deb
 URIs: https://github.com/akgeilani-tech/AKGThumbs/releases/latest/download/
-Suites: ./
+Suites: /
 Architectures: amd64
 Signed-By: /usr/share/keyrings/akgthumbs-archive-keyring.gpg
