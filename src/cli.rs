@@ -174,7 +174,7 @@ pub fn usage() -> String {
          complete la siguiente petición dentro de sus 5 segundos.\n\
          --cache precalcula la miniatura de 7z sólidos >= 100 MB en la\n\
          caché de KIO para que Dolphin la muestre al instante.\n\
-         --force (solo con --warm/--cache) omite el presupuesto de 2 GiB\n\
+         --force (solo con --warm/--cache) omite el presupuesto de 4 GiB\n\
          de bloque sólido descomprimido y asume el riesgo de consumir\n\
          varios GB de memoria.",
         version = env!("CARGO_PKG_VERSION")

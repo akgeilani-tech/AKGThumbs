@@ -15,10 +15,11 @@ pub const PRECACHE_MIN_BYTES: u64 = 100 * 1024 * 1024;
 /// elegida, y `sevenz-rust2` no ofrece una API de streaming que evite
 /// materializar ese bloque. La medición del informe de pruebas
 /// (`tests/test-20261201-152109.md`, A1) da ~6,7 GB de RSS para un bloque de
-/// 3,59 GiB, una amplificación de ~1,8×. Un presupuesto de 2 GiB permite los
-/// 7z sólidos habituales (por ejemplo, Haley con 1,63 GiB) con un caso peor de
-/// ~3,6 GB de RSS; por encima se exige `--force`.
-pub const MAX_SOLID_BLOCK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// 3,59 GiB, una amplificación de ~1,8×. Un presupuesto de 4 GiB permite los
+/// 7z sólidos habituales del usuario con un caso peor de ~7,2 GB de RSS; por
+/// encima se exige `--force`. En equipos de 8–16 GB conviene usar `--cache`
+/// con precaución.
+pub const MAX_SOLID_BLOCK_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 /// Lado máximo (ancho y alto) de una imagen de entrada. Las miniaturas nunca
 /// pasan de `MAX_SIZE`, pero se rechazan cabeceras desproporcionadas antes de
