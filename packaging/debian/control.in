@@ -1,0 +1,13 @@
+Package: @NAME@
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: akgeilani-tech <7769382+akgeilani-tech@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: libc6 (>= 2.34), libstdc++6, libgcc-s1, shared-mime-info
+Section: utils
+Priority: optional
+Homepage: https://github.com/akgeilani-tech/AKGThumbs
+Description: Generador rápido de miniaturas para archivos comprimidos
+ AKGThumbs genera miniaturas de archivos 7z, RAR, ZIP y EPUB para KDE
+ Plasma y Dolphin sin descomprimir el archivo completo. El paquete añade
+ una fuente APT firmada para recibir actualizaciones desde GitHub.

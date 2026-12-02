@@ -1,0 +1,1 @@
+deb [arch=amd64 signed-by=/usr/share/keyrings/akgthumbs-archive-keyring.gpg] https://github.com/akgeilani-tech/AKGThumbs/releases/latest/download/ ./

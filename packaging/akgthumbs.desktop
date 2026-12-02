@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AKGThumbs
+Comment=Vista previa de archivos 7z, RAR, ZIP y EPUB
+Exec=AKGThumbs --info %f
+Icon=akgthumbs
+Terminal=true
+NoDisplay=true
+Categories=Utility;FileTools;
