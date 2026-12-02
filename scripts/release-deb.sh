@@ -27,6 +27,9 @@ for tool in dpkg-deb apt-ftparchive gzip gpg sha256sum cargo; do
 done
 [ -f "$KEYRING_ASC" ] || die "falta $KEYRING_ASC"
 [ -f "$ROOT/packaging/akgthumbs.png" ] || die "falta packaging/akgthumbs.png"
+[ -f "$ROOT/THIRD-PARTY.md" ] || die "falta THIRD-PARTY.md"
+command -v pkg-config >/dev/null 2>&1 || die "falta pkg-config (Qt6Widgets)"
+pkg-config --exists Qt6Widgets || die "faltan las cabeceras de Qt6Widgets (qt6-base-dev)"
 
 FPR="$(gpg --show-keys --with-colons "$KEYRING_ASC" | awk -F: '/^fpr/{print $10; exit}')"
 [ -n "$FPR" ] || die "no se pudo leer la huella de la clave pública"
@@ -46,16 +49,23 @@ mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/share/thumbnailers"
 
 ( cd "$ROOT" && cargo build --release )
+sh "$ROOT/scripts/build-settings-gui.sh" "$ROOT/target/release/AKGThumbs-settings"
 
 install -Dm755 "$ROOT/target/release/$BIN" "$STAGE/usr/bin/$BIN"
+install -Dm755 "$ROOT/target/release/AKGThumbs-settings" \
+    "$STAGE/usr/bin/AKGThumbs-settings"
 install -Dm644 "$ROOT/packaging/akgthumbs.desktop" \
     "$STAGE/usr/share/applications/$NAME.desktop"
+sed "s|@BINDIR@/AKGThumbs|/usr/bin/$BIN|g" \
+    "$ROOT/packaging/akgthumbs-settings.desktop.in" \
+    > "$STAGE/usr/share/applications/$NAME-settings.desktop"
 install -Dm644 "$ROOT/packaging/akgthumbs.png" \
     "$STAGE/usr/share/icons/hicolor/512x512/apps/$NAME.png"
 install -Dm644 "$ROOT/data/akgthumbs-mime.xml" \
     "$STAGE/usr/share/mime/packages/$NAME.xml"
 install -Dm644 "$ROOT/LICENSE-MIT" "$STAGE/usr/share/doc/$NAME/LICENSE-MIT"
 install -Dm644 "$ROOT/LICENSE-APACHE" "$STAGE/usr/share/doc/$NAME/LICENSE-APACHE"
+install -Dm644 "$ROOT/THIRD-PARTY.md" "$STAGE/usr/share/doc/$NAME/THIRD-PARTY.md"
 install -Dm644 "$ROOT/README.md" "$STAGE/usr/share/doc/$NAME/README.md"
 
 sed "s|@BINDIR@|/usr/bin|g" "$ROOT/data/AKGThumbs.thumbnailer" \

@@ -9,6 +9,7 @@ pub mod cli;
 pub mod config;
 pub mod error;
 pub mod select;
+pub mod settings;
 pub mod thumb;
 
 pub use error::{Error, Result};

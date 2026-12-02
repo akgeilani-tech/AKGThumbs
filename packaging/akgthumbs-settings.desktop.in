@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AKGThumbs
+GenericName=Configuración de miniaturas
+Comment=Tipos de archivo con miniatura en Dolphin
+Exec=@BINDIR@/AKGThumbs --settings
+Icon=akgthumbs
+Terminal=false
+Categories=Utility;
+Keywords=miniaturas;thumbnails;7z;rar;zip;epub;
+StartupNotify=true

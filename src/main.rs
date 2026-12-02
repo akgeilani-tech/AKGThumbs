@@ -3,6 +3,7 @@ use akgthumbs::cache;
 use akgthumbs::cli::{self, Command};
 use akgthumbs::config;
 use akgthumbs::select;
+use akgthumbs::settings;
 use akgthumbs::{thumb, Error, Result};
 
 use std::path::{Path, PathBuf};
@@ -32,11 +33,19 @@ fn run() -> Result<()> {
             println!("{}", cli::usage());
             Ok(())
         }
+        Command::Settings => settings::run_dialog(),
+        Command::Formats => {
+            print!("{}", settings::report());
+            Ok(())
+        }
         Command::Thumbnail {
             input,
             output,
             size,
         } => {
+            if !settings::Settings::load().allows_path(&input) {
+                return Ok(());
+            }
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
             let data = archive::extract_cover(&input)?;
             thumb::make_thumbnail(&data, size, &output)?;
