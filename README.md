@@ -33,6 +33,41 @@ cargo build --release
 
 El binario queda en `target/release/AKGThumbs`.
 
+## Instalar con el paquete .deb
+
+Descarga el paquete desde
+[Releases](https://github.com/akgeilani-tech/AKGThumbs/releases) e instálalo:
+
+```sh
+sudo apt install ./akgthumbs_0.1.1_amd64.deb
+```
+
+El paquete instala todo el sistema:
+
+| Archivo | Función |
+|---|---|
+| `/usr/bin/AKGThumbs` | binario |
+| `/usr/share/thumbnailers/AKGThumbs.thumbnailer` | integración con KIO/Dolphin |
+| `/usr/share/mime/packages/akgthumbs.xml` | tipo MIME de los archivos |
+| `/usr/share/icons/hicolor/512x512/apps/akgthumbs.png` | icono |
+| `/usr/share/keyrings/akgthumbs-archive-keyring.gpg` | clave pública de la fuente APT |
+| `/etc/apt/sources.list.d/akgthumbs.sources` | fuente APT firmada |
+
+La fuente apunta a los releases de GitHub:
+
+```text
+https://github.com/akgeilani-tech/AKGThumbs/releases/latest/download/
+```
+
+Con ella, `apt upgrade` y Discover muestran e instalan las versiones nuevas sin
+descargar el `.deb` a mano.
+
+Desinstalar:
+
+```sh
+sudo apt remove akgthumbs
+```
+
 ## Instalar en el usuario
 
 ```sh
@@ -92,13 +127,13 @@ Hay dos herramientas:
 niveles (`normal`, `large`, `x-large`, `xx-large`), así que funciona con
 cualquier escalado o tamaño de icono.
 
-KDE invoca el binario mediante
-`~/.local/share/thumbnailers/AKGThumbs.thumbnailer`. El archivo
-instalado contiene una ruta absoluta, por ejemplo:
+KDE invoca el binario mediante el archivo `.thumbnailer` instalado en
+`/usr/share/thumbnailers` (paquete `.deb`) o en `~/.local/share/thumbnailers`
+(instalación de usuario). En el paquete apunta a la ruta del sistema:
 
 ```ini
-TryExec=/home/usuario/.local/bin/AKGThumbs
-Exec=/home/usuario/.local/bin/AKGThumbs %i %o %s
+TryExec=/usr/bin/AKGThumbs
+Exec=/usr/bin/AKGThumbs %i %o %s
 ```
 
 ## Selección de la imagen
@@ -143,7 +178,9 @@ src/
 │       ├── sevenz.rs
 │       └── rar.rs
 ├── data/AKGThumbs.thumbnailer   plantilla con @BINDIR@
+├── packaging/                   .deb y fuente APT (<code>debian/</code>, icono, clave)
 ├── scripts/install.sh                  genera el .thumbnailer con ruta absoluta
+├── scripts/release-deb.sh              construye el .deb y publica el release
 ├── scripts/uninstall.sh
 └── tests/zip_integration.rs
 ```

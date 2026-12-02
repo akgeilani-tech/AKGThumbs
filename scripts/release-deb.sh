@@ -61,8 +61,8 @@ install -Dm644 "$ROOT/README.md" "$STAGE/usr/share/doc/$NAME/README.md"
 sed "s|@BINDIR@|/usr/bin|g" "$ROOT/data/AKGThumbs.thumbnailer" \
     > "$STAGE/usr/share/thumbnailers/AKGThumbs.thumbnailer"
 
-install -Dm644 "$ROOT/packaging/debian/akgthumbs.list" \
-    "$STAGE/etc/apt/sources.list.d/akgthumbs.list"
+install -Dm644 "$ROOT/packaging/debian/akgthumbs.sources" \
+    "$STAGE/etc/apt/sources.list.d/akgthumbs.sources"
 gpg --dearmor < "$KEYRING_ASC" \
     > "$STAGE/usr/share/keyrings/akgthumbs-archive-keyring.gpg"
 
@@ -73,7 +73,9 @@ sed -e "s|@NAME@|$NAME|g" \
     -e "s|@INSTALLED_SIZE@|$INSTALLED_SIZE|g" \
     "$ROOT/packaging/debian/control.in" > "$STAGE/DEBIAN/control"
 
+install -Dm755 "$ROOT/packaging/debian/preinst" "$STAGE/DEBIAN/preinst"
 install -Dm755 "$ROOT/packaging/debian/postinst" "$STAGE/DEBIAN/postinst"
+install -Dm755 "$ROOT/packaging/debian/postrm" "$STAGE/DEBIAN/postrm"
 install -Dm644 "$ROOT/packaging/debian/conffiles" "$STAGE/DEBIAN/conffiles"
 
 dpkg-deb --root-owner-group --build "$STAGE" "$RELEASES/$ARTIFACT" >/dev/null

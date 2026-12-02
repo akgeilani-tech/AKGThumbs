@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+dpkg-maintscript-helper rm_conffile \
+    /etc/apt/sources.list.d/akgthumbs.list 0.1.1 -- "$@"
+
 if [ "$1" = configure ]; then
     if command -v update-mime-database >/dev/null 2>&1; then
         update-mime-database /usr/share/mime >/dev/null 2>&1 || true
@@ -8,12 +11,16 @@ if [ "$1" = configure ]; then
 
     # Refresca solo esta fuente para que apt/Discover vean la versión
     # publicada. Sin red, la instalación no debe fallar.
-    if command -v apt-get >/dev/null 2>&1; then
+    if command -v apt-get >/dev/null 2>&1 &&
+       [ -f /etc/apt/sources.list.d/akgthumbs.sources ]; then
+        tmp="$(mktemp -d)"
+        cp /etc/apt/sources.list.d/akgthumbs.sources "$tmp/" 2>/dev/null || true
         apt-get update \
-            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/akgthumbs.list \
-            -o Dir::Etc::sourceparts=- \
+            -o Dir::Etc::sourcelist=/dev/null \
+            -o Dir::Etc::sourceparts="$tmp" \
             -o APT::Get::List-Cleanup=0 \
             >/dev/null 2>&1 || true
+        rm -rf "$tmp"
     fi
 fi
 
