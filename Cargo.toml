@@ -1,15 +1,15 @@
 [package]
-name = "akgthumbs-linux"
+name = "akgthumbs"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
-description = "AKGThumbs-Linux: generador rápido de miniaturas para 7z/RAR/ZIP en KDE Plasma"
+description = "AKGThumbs: generador rápido de miniaturas para 7z/RAR/ZIP en KDE Plasma"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 autobins = false
 
 [[bin]]
-name = "AKGThumbs-Linux"
+name = "AKGThumbs"
 path = "src/main.rs"
 
 [dependencies]

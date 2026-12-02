@@ -1,9 +1,9 @@
-use akgthumbs_linux::archive;
-use akgthumbs_linux::cache;
-use akgthumbs_linux::cli::{self, Command};
-use akgthumbs_linux::config;
-use akgthumbs_linux::select;
-use akgthumbs_linux::{thumb, Error, Result};
+use akgthumbs::archive;
+use akgthumbs::cache;
+use akgthumbs::cli::{self, Command};
+use akgthumbs::config;
+use akgthumbs::select;
+use akgthumbs::{thumb, Error, Result};
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ fn main() {
                 std::process::exit(2);
             }
             other => {
-                eprintln!("AKGThumbs-Linux: {other}");
+                eprintln!("AKGThumbs: {other}");
                 std::process::exit(1);
             }
         }

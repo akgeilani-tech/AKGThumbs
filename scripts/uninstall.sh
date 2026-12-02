@@ -1,16 +1,18 @@
 #!/usr/bin/env sh
-# Desinstala AKGThumbs-Linux del usuario actual. No toca el sistema.
+# Desinstala AKGThumbs del usuario actual. No toca el sistema.
 set -eu
 
 PREFIX="${PREFIX:-$HOME/.local}"
 
-rm -f "$PREFIX/bin/AKGThumbs-Linux"
-rm -f "$PREFIX/share/thumbnailers/AKGThumbs-Linux.thumbnailer"
+rm -f "$PREFIX/bin/AKGThumbs"
+rm -f "$PREFIX/share/thumbnailers/AKGThumbs.thumbnailer"
 
 # Tipo MIME de usuario usado solo como etiqueta en Vistas previas.
 rm -f "$PREFIX/share/mime/packages/akgthumbs.xml"
 
-# Restos del nombre anterior.
+# Restos de nombres anteriores.
+rm -f "$PREFIX/bin/AKGThumbs-Linux"
+rm -f "$PREFIX/share/thumbnailers/AKGThumbs-Linux.thumbnailer"
 rm -f "$PREFIX/bin/darkthumbs-linux"
 rm -f "$PREFIX/share/thumbnailers/darkthumbs-linux.thumbnailer"
 rm -f "$PREFIX/share/mime/packages/darkthumbs.xml"

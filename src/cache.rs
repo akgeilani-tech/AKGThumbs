@@ -18,7 +18,7 @@ use crate::{thumb, Error, Result};
 /// Niveles de la caché de KIO, de menor a mayor resolución.
 const TIERS: [&str; 4] = ["normal", "large", "x-large", "xx-large"];
 
-const SOFTWARE: &str = "KDE Thumbnail Generator AKGThumbs-Linux (7z, RAR, ZIP, EPUB)";
+const SOFTWARE: &str = "KDE Thumbnail Generator AKGThumbs (7z, RAR, ZIP, EPUB)";
 const SEVENZ_MIME: &str = "application/x-7z-compressed";
 
 #[derive(Debug)]

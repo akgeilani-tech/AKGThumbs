@@ -9,6 +9,6 @@
 -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-akgthumbs-archive">
-    <comment>AKGThumbs-Linux (7z, RAR, ZIP, EPUB)</comment>
+    <comment>AKGThumbs (7z, RAR, ZIP, EPUB)</comment>
   </mime-type>
 </mime-info>

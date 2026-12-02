@@ -159,14 +159,14 @@ fn is(argument: &OsString, expected: &str) -> bool {
 
 pub fn usage() -> String {
     format!(
-        "AKGThumbs-Linux {version}\n\
+        "AKGThumbs {version}\n\
          \n\
          Uso:\n\
-           AKGThumbs-Linux <archivo> <salida.png> <tamaño>\n\
-           AKGThumbs-Linux --list <archivo>\n\
-           AKGThumbs-Linux --info <archivo>\n\
-           AKGThumbs-Linux --warm <archivo|directorio> [tamaño] [--force]\n\
-           AKGThumbs-Linux --cache <archivo|directorio> [tamaño] [--force]\n\
+           AKGThumbs <archivo> <salida.png> <tamaño>\n\
+           AKGThumbs --list <archivo>\n\
+           AKGThumbs --info <archivo>\n\
+           AKGThumbs --warm <archivo|directorio> [tamaño] [--force]\n\
+           AKGThumbs --cache <archivo|directorio> [tamaño] [--force]\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\

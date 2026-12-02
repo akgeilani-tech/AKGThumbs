@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Instala AKGThumbs-Linux en el usuario actual, sin sudo ni paquetes del sistema.
+# Instala AKGThumbs en el usuario actual, sin sudo ni paquetes del sistema.
 set -eu
 
 PREFIX="${PREFIX:-$HOME/.local}"
@@ -16,8 +16,8 @@ esac
 BIN_DIR="$PREFIX/bin"
 THUMBNAILER_DIR="$PREFIX/share/thumbnailers"
 MIME_DIR="$PREFIX/share/mime"
-BIN_PATH="$BIN_DIR/AKGThumbs-Linux"
-THUMBNAILER_PATH="$THUMBNAILER_DIR/AKGThumbs-Linux.thumbnailer"
+BIN_PATH="$BIN_DIR/AKGThumbs"
+THUMBNAILER_PATH="$THUMBNAILER_DIR/AKGThumbs.thumbnailer"
 
 if ! command -v cargo >/dev/null 2>&1; then
     if [ -f "$HOME/.cargo/env" ]; then
@@ -38,7 +38,7 @@ sed_escape() {
 
 cargo build --release
 
-install -Dm755 target/release/AKGThumbs-Linux "$BIN_PATH"
+install -Dm755 target/release/AKGThumbs "$BIN_PATH"
 
 # En Exec los argumentos se separan por espacios, así que una ruta con
 # espacios debe ir entre comillas dobles. TryExec es una ruta única y va sin
@@ -53,27 +53,29 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
 sed \
     -e "/^TryExec=/ s|@BINDIR@|$(sed_escape "$BIN_DIR")|" \
-    -e "/^Exec=/ s|@BINDIR@/AKGThumbs-Linux|$(sed_escape "$exec_bin")|" \
-    data/AKGThumbs-Linux.thumbnailer > "$tmp"
+    -e "/^Exec=/ s|@BINDIR@/AKGThumbs|$(sed_escape "$exec_bin")|" \
+    data/AKGThumbs.thumbnailer > "$tmp"
 
 install -Dm644 "$tmp" "$THUMBNAILER_PATH"
 
 # KIO nombra los thumbnailers externos con el comentario de su primer MIME.
 # Este tipo de usuario (sin glob ni magic) hace que en Configurar Dolphin →
-# Interfaz → Vistas previas la casilla se llame "AKGThumbs-Linux" y no
+# Interfaz → Vistas previas la casilla se llame "AKGThumbs" y no
 # "archivador 7-zip".
 install -Dm644 data/akgthumbs-mime.xml "$MIME_DIR/packages/akgthumbs.xml"
 
-# Migración desde el nombre anterior: retirar binario, thumbnailer y MIME.
+# Migración desde nombres anteriores: retirar binarios y thumbnailers viejos.
+rm -f "$BIN_DIR/AKGThumbs-Linux"
+rm -f "$THUMBNAILER_DIR/AKGThumbs-Linux.thumbnailer"
 rm -f "$BIN_DIR/darkthumbs-linux"
 rm -f "$THUMBNAILER_DIR/darkthumbs-linux.thumbnailer"
 rm -f "$MIME_DIR/packages/darkthumbs.xml"
 
 if command -v update-mime-database >/dev/null 2>&1; then
     update-mime-database "$MIME_DIR" >/dev/null 2>&1 ||
-        printf 'aviso: update-mime-database falló; la casilla mostrará el MIME en vez de "AKGThumbs-Linux".\n' >&2
+        printf 'aviso: update-mime-database falló; la casilla mostrará el MIME en vez de "AKGThumbs".\n' >&2
 else
-    printf 'aviso: update-mime-database no está; la casilla mostrará el MIME en vez de "AKGThumbs-Linux".\n' >&2
+    printf 'aviso: update-mime-database no está; la casilla mostrará el MIME en vez de "AKGThumbs".\n' >&2
 fi
 
 printf 'Instalado:\n  %s\n  %s\n  %s\n' \
@@ -104,18 +106,18 @@ fi
 
 # Dolphin ignora los thumbnailers que no estén en su lista de plugins
 # habilitados ([PreviewSettings] Plugins en dolphinrc). Si la lista existe,
-# quitamos el id antiguo y aseguramos el nuevo.
+# quitamos los ids antiguos y aseguramos el nuevo.
 if command -v kwriteconfig6 >/dev/null 2>&1 && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/dolphinrc" ]; then
     plugins="$(kreadconfig6 --file dolphinrc --group PreviewSettings --key Plugins 2>/dev/null || true)"
     if [ -n "$plugins" ]; then
-        cleaned="$(printf '%s' "$plugins" | tr ',' '\n' | grep -vx 'darkthumbs-linux' | paste -sd, -)"
+        cleaned="$(printf '%s' "$plugins" | tr ',' '\n' | grep -vxE 'darkthumbs-linux|AKGThumbs-Linux' | paste -sd, -)"
         case ",$cleaned," in
-            *",AKGThumbs-Linux,"*) ;;
-            *) cleaned="${cleaned:+$cleaned,}AKGThumbs-Linux" ;;
+            *",AKGThumbs,"*) ;;
+            *) cleaned="${cleaned:+$cleaned,}AKGThumbs" ;;
         esac
         if [ "$cleaned" != "$plugins" ]; then
             kwriteconfig6 --file dolphinrc --group PreviewSettings --key Plugins "$cleaned"
-            printf '\nDolphin: actualizado [PreviewSettings] Plugins con AKGThumbs-Linux.\n'
+            printf '\nDolphin: actualizado [PreviewSettings] Plugins con AKGThumbs.\n'
         fi
     fi
 fi

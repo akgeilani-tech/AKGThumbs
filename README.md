@@ -1,4 +1,4 @@
-# AKGThumbs-Linux
+# AKGThumbs
 
 Generador rápido de miniaturas para archivos comprimidos en **KDE Plasma 6**
 (Wayland o X11) y Dolphin. Soporta **7z/CB7**, **RAR/CBR**, **ZIP/CBZ** y
@@ -31,7 +31,7 @@ para `unrar`.
 cargo build --release
 ```
 
-El binario queda en `target/release/AKGThumbs-Linux`.
+El binario queda en `target/release/AKGThumbs`.
 
 ## Instalar en el usuario
 
@@ -41,7 +41,7 @@ El binario queda en `target/release/AKGThumbs-Linux`.
 
 Copia el binario a `~/.local/bin` y genera el archivo `.thumbnailer` en
 `~/.local/share/thumbnailers`. No usa `sudo`. El instalador parte de
-`data/AKGThumbs-Linux.thumbnailer`, sustituye el marcador `@BINDIR@` por la
+`data/AKGThumbs.thumbnailer`, sustituye el marcador `@BINDIR@` por la
 ruta absoluta real de `BIN_DIR` y escribe el resultado final. Así KIO encuentra
 el binario aunque `~/.local/bin` no esté en el `PATH` de la sesión gráfica.
 Después, reinicia Dolphin.
@@ -56,19 +56,19 @@ Desinstalar:
 
 ```sh
 # Protocolo de thumbnailer: entrada, salida PNG, tamaño máximo
-AKGThumbs-Linux archivo.cbz /tmp/miniatura.png 256
+AKGThumbs archivo.cbz /tmp/miniatura.png 256
 
 # Diagnóstico
-AKGThumbs-Linux --list archivo.7z
-AKGThumbs-Linux --info archivo.rar
+AKGThumbs --list archivo.7z
+AKGThumbs --info archivo.rar
 
 # Calentar un archivo o una carpeta (ver más abajo)
-AKGThumbs-Linux --warm archivo.7z
-AKGThumbs-Linux --warm /ruta/con/modelos
+AKGThumbs --warm archivo.7z
+AKGThumbs --warm /ruta/con/modelos
 
 # Precalcular en la caché de KIO (solo 7z sólidos >= 100 MB)
-AKGThumbs-Linux --cache archivo.7z
-AKGThumbs-Linux --cache /ruta/con/modelos
+AKGThumbs --cache archivo.7z
+AKGThumbs --cache /ruta/con/modelos
 ```
 
 ### Cuando Dolphin no llega a tiempo
@@ -85,19 +85,20 @@ Hay dos herramientas:
 - `--cache`: además escribe el PNG en la caché de KIO con la clave y los
   metadatos correctos. Dolphin la muestra al instante, sin F5 y sin volver a
   decodificar. Solo actúa sobre **7z sólidos de 100 MB o más**; el resto se
-  omite. Si la entrada ya está vigente, termina en milisegundos.
+  omite. Los bloques sólidos de más de **4 GiB** se rechazan salvo `--force`.
+  Si la entrada ya está vigente, termina en milisegundos.
 
 `--cache` replica el MD5 del URI codificado por Qt y escribe en los cuatro
 niveles (`normal`, `large`, `x-large`, `xx-large`), así que funciona con
 cualquier escalado o tamaño de icono.
 
 KDE invoca el binario mediante
-`~/.local/share/thumbnailers/AKGThumbs-Linux.thumbnailer`. El archivo
+`~/.local/share/thumbnailers/AKGThumbs.thumbnailer`. El archivo
 instalado contiene una ruta absoluta, por ejemplo:
 
 ```ini
-TryExec=/home/usuario/.local/bin/AKGThumbs-Linux
-Exec=/home/usuario/.local/bin/AKGThumbs-Linux %i %o %s
+TryExec=/home/usuario/.local/bin/AKGThumbs
+Exec=/home/usuario/.local/bin/AKGThumbs %i %o %s
 ```
 
 ## Selección de la imagen
@@ -141,7 +142,7 @@ src/
 │       ├── zip.rs
 │       ├── sevenz.rs
 │       └── rar.rs
-├── data/AKGThumbs-Linux.thumbnailer   plantilla con @BINDIR@
+├── data/AKGThumbs.thumbnailer   plantilla con @BINDIR@
 ├── scripts/install.sh                  genera el .thumbnailer con ruta absoluta
 ├── scripts/uninstall.sh
 └── tests/zip_integration.rs
