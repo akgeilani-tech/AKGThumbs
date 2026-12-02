@@ -42,7 +42,8 @@ pub fn is_eligible(path: &Path) -> Result<bool> {
 
 /// Genera la miniatura y la escribe en los cuatro niveles de la caché de KIO.
 /// Si ya hay una entrada vigente en todos, no vuelve a decodificar el archivo.
-pub fn precache(path: &Path, size: u32) -> Result<Outcome> {
+/// `force` omite el presupuesto de bloque sólido 7z.
+pub fn precache(path: &Path, size: u32, force: bool) -> Result<Outcome> {
     let path = absolute(path)?;
     let metadata = fs::metadata(&path)?;
     let mtime = mtime_secs(&metadata)?;
@@ -68,7 +69,7 @@ pub fn precache(path: &Path, size: u32) -> Result<Outcome> {
     }
 
     let start = Instant::now();
-    let data = archive::extract_cover(&path)?;
+    let data = archive::extract_cover_with_force(&path, force)?;
 
     let mtime_text = mtime.to_string();
     let size_text = file_size.to_string();

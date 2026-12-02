@@ -73,9 +73,16 @@ pub fn list(path: &Path) -> Result<Vec<EntryMeta>> {
 
 /// Lista metadatos, elige una única imagen y extrae solo esa entrada.
 pub fn extract_cover(path: &Path) -> Result<Vec<u8>> {
+    extract_cover_with_force(path, false)
+}
+
+/// Igual que [`extract_cover`], pero `force` omite el presupuesto de bloque
+/// sólido 7z. Solo lo usan `--warm` y `--cache`; la ruta normal de KIO nunca
+/// fuerza la extracción de un bloque que supere `MAX_SOLID_BLOCK_BYTES`.
+pub fn extract_cover_with_force(path: &Path, force: bool) -> Result<Vec<u8>> {
     match detect(path)? {
         Kind::Zip => zip::extract_cover(path),
-        Kind::SevenZ => sevenz::extract_cover(path),
+        Kind::SevenZ => sevenz::extract_cover(path, force),
         Kind::Rar => rar::extract_cover(path),
     }
 }
