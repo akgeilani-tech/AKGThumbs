@@ -1,8 +1,8 @@
 # Licencias de terceros
 
-AKGThumbs se distribuye bajo MIT OR Apache-2.0. Este archivo lista las dependencias que se enlazan en el binario y la ventana de configuración, con la licencia declarada por cada paquete.
+AKGThumbs se distribuye bajo MIT OR Apache-2.0. Este archivo lista las dependencias que se enlazan en el binario, con la licencia declarada por cada paquete.
 
-Generado con `python3 scripts/generate-third-party.py`; no editar a mano.
+Archivo informativo; no se regenera automáticamente.
 
 ## Dependencias directas
 
@@ -138,10 +138,8 @@ Generado con `python3 scripts/generate-third-party.py`; no editar a mano.
 
 ## Componentes del sistema
 
-- **Qt 6** — The Qt Company, LGPL-3.0. La ventana de configuración
-  enlaza dinámicamente Qt Widgets; el thumbnailer Rust no usa Qt.
-- **KDialog** — KDE, GPL-2.0-or-later. Interfaz alternativa si no se
-  compila la ventana Qt.
+- **KDialog** — KDE, GPL-2.0-or-later. Diálogo nativo usado por
+  `--settings`; no se enlaza en el binario.
 - **UnRAR** — RARLAB, licencia UnRAR. Se usa solo para extraer RAR.
   <https://www.rarlab.com/license.htm>
 - **DarkThumbs** — fire-eggs. Inspiración de la estrategia; no se usa

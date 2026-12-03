@@ -20,7 +20,6 @@ APPLICATIONS_DIR="$PREFIX/share/applications"
 ICON_DIR="$PREFIX/share/icons/hicolor/512x512/apps"
 DOC_DIR="$PREFIX/share/doc/akgthumbs"
 BIN_PATH="$BIN_DIR/AKGThumbs"
-SETTINGS_BIN="$BIN_DIR/AKGThumbs-settings"
 THUMBNAILER_PATH="$THUMBNAILER_DIR/AKGThumbs.thumbnailer"
 SETTINGS_DESKTOP="$APPLICATIONS_DIR/akgthumbs-settings.desktop"
 ICON_PATH="$ICON_DIR/akgthumbs.png"
@@ -45,16 +44,6 @@ sed_escape() {
 cargo build --release
 
 install -Dm755 target/release/AKGThumbs "$BIN_PATH"
-
-# Ventana Qt de configuración. Es opcional: si faltan las cabeceras, --settings
-# sigue funcionando con kdialog, sin el botón «Acerca de».
-if sh scripts/build-settings-gui.sh target/release/AKGThumbs-settings; then
-    install -Dm755 target/release/AKGThumbs-settings "$SETTINGS_BIN"
-    gui_installed=1
-else
-    gui_installed=0
-    printf 'aviso: no se compiló la ventana Qt; --settings usará kdialog sin botón «Acerca de».\n' >&2
-fi
 
 install -Dm644 THIRD-PARTY.md "$DOC_DIR/THIRD-PARTY.md"
 install -Dm644 LICENSE-MIT "$DOC_DIR/LICENSE-MIT"
@@ -93,6 +82,7 @@ install -Dm644 "$tmp" "$SETTINGS_DESKTOP"
 install -Dm644 packaging/akgthumbs.png "$ICON_PATH"
 
 # Migración desde nombres anteriores: retirar binarios y thumbnailers viejos.
+rm -f "$BIN_DIR/AKGThumbs-settings"
 rm -f "$BIN_DIR/AKGThumbs-Linux"
 rm -f "$THUMBNAILER_DIR/AKGThumbs-Linux.thumbnailer"
 rm -f "$BIN_DIR/darkthumbs-linux"
@@ -112,9 +102,6 @@ printf 'Instalado:\n  %s\n  %s\n  %s\n  %s\n  %s\n' \
     "$MIME_DIR/packages/akgthumbs.xml" \
     "$SETTINGS_DESKTOP" \
     "$ICON_PATH"
-if [ "$gui_installed" -eq 1 ]; then
-    printf '  %s\n' "$SETTINGS_BIN"
-fi
 printf '  %s\n' "$DOC_DIR/THIRD-PARTY.md"
 printf '\nEl .thumbnailer y el lanzador usan la ruta absoluta %s; no dependen del PATH.\n' "$BIN_PATH"
 printf 'El lanzador «AKGThumbs» aparece en Utilidades y abre la configuración.\n'

@@ -8,8 +8,6 @@ Generador rápido de miniaturas para archivos comprimidos en **KDE Plasma 6**
 (Wayland o X11) y Dolphin. Soporta **7z/CB7**, **RAR/CBR**, **ZIP/CBZ** y
 **EPUB**.
 
-![Ventana de configuración de AKGThumbs](assets/akgthumbs-settings.png)
-
 El diseño sigue la idea principal de
 [DarkThumbs](https://github.com/fire-eggs/DarkThumbs): no descomprimir el
 archivo completo, sino **listar solo los metadatos**, elegir **una única
@@ -31,9 +29,7 @@ porque añaden dependencias, procesos y latencia.
 ## Compilar
 
 Requiere Rust estable (probado con `rustc 1.100.1`) y un compilador de C++
-para `unrar`. La ventana de configuración usa Qt 6 Widgets; para compilarla
-hacen falta las cabeceras (`qt6-base-dev`). Si no están, el instalador de
-usuario sigue funcionando con `kdialog`, sin el botón «Acerca de».
+para `unrar`.
 
 ```sh
 cargo build --release
@@ -55,7 +51,6 @@ El paquete instala todo el sistema:
 | Archivo | Función |
 |---|---|
 | `/usr/bin/AKGThumbs` | binario |
-| `/usr/bin/AKGThumbs-settings` | ventana Qt de configuración |
 | `/usr/share/thumbnailers/AKGThumbs.thumbnailer` | integración con KIO/Dolphin |
 | `/usr/share/applications/akgthumbs-settings.desktop` | lanzador «AKGThumbs» en Utilidades |
 | `/usr/share/mime/packages/akgthumbs.xml` | tipo MIME de los archivos |
@@ -91,9 +86,9 @@ Copia el binario a `~/.local/bin` y genera el archivo `.thumbnailer` en
 ruta absoluta real de `BIN_DIR` y escribe el resultado final. Así KIO encuentra
 el binario aunque `~/.local/bin` no esté en el `PATH` de la sesión gráfica.
 También instala el lanzador `akgthumbs-settings.desktop` en
-`~/.local/share/applications`, el icono en `~/.local/share/icons` y, si están
-las cabeceras de Qt 6, la ventana `AKGThumbs-settings`; el lanzador
-«AKGThumbs» aparece en **Utilidades**. Después, reinicia Dolphin.
+`~/.local/share/applications` y el icono en `~/.local/share/icons`; el lanzador
+«AKGThumbs» aparece en **Utilidades**. Necesita `kdialog` para abrir la ventana
+de configuración. Después, reinicia Dolphin.
 
 Desinstalar:
 
@@ -126,22 +121,19 @@ AKGThumbs --formats
 
 ### Tipos de archivo
 
-`AKGThumbs --settings` abre una ventana nativa con casillas para CBR, CBZ,
-CB7, EPUB, RAR, ZIP y 7z, y un botón **Acerca de** con el icono, la dirección
-de GitHub, los créditos y las licencias. También está disponible como
-**AKGThumbs** en el lanzador de aplicaciones, categoría **Utilidades**. La
+`AKGThumbs --settings` abre una ventana `kdialog` con casillas para CBR, CBZ,
+CB7, EPUB, RAR, ZIP y 7z. No necesita Qt ni Python. También está disponible
+como **AKGThumbs** en el lanzador de aplicaciones, categoría **Utilidades**. La
 selección se guarda en `~/.config/akgthumbs/config` (o
 `$XDG_CONFIG_HOME/akgthumbs/config`) y KIO la aplica en la siguiente miniatura;
 no hace falta reinstalar ni reiniciar Dolphin, solo pulsar F5. Un tipo
 desmarcado hace que el binario termine en silencio para ese formato.
 
-La ventana es un pequeño programa Qt (`AKGThumbs-settings`) instalado junto al
-binario. Tiene tamaño fijo: no se puede maximizar ni redimensionar. Si no se
-compiló, `--settings` recurre a `kdialog`. `--formats` muestra
-el estado en la terminal sin abrir ventana. La lista completa de dependencias y
-licencias está en `THIRD-PARTY.md`, también accesible desde «Acerca de». Las
-miniaturas ya cacheadas por KIO pueden seguir viéndose hasta que caduquen; el
-cambio afecta a las nuevas.
+La ventana usa `kdialog --checklist`, el diálogo nativo de KDE. `--formats`
+muestra el estado en la terminal sin abrir ventana. La lista completa de
+dependencias y licencias está en `THIRD-PARTY.md`. Las miniaturas ya cacheadas
+por KIO pueden seguir viéndose hasta que caduquen; el cambio afecta a las
+nuevas.
 
 ### Cuando Dolphin no llega a tiempo
 
@@ -208,20 +200,17 @@ src/
 │   ├── config.rs        límites y extensiones
 │   ├── error.rs
 │   ├── select.rs        filtros, cover y orden natural
-│   ├── settings.rs      tipos habilitados, config y ventana de ajustes
+│   ├── settings.rs      tipos habilitados, config y ventana kdialog
 │   ├── thumb.rs         decodificación, escalado y PNG
 │   └── archive/
 │       ├── mod.rs       detección por firma/extensión
 │       ├── zip.rs
 │       ├── sevenz.rs
 │       └── rar.rs
-├── gui/akgthumbs-settings.cpp   ventana Qt con casillas y «Acerca de»
 ├── data/AKGThumbs.thumbnailer   plantilla con @BINDIR@
 ├── packaging/                   .deb y fuente APT (<code>debian/</code>, icono, clave)
 ├── packaging/akgthumbs-settings.desktop.in  lanzador de Utilidades
 ├── scripts/install.sh                  genera el .thumbnailer con ruta absoluta
-├── scripts/build-settings-gui.sh       compila la ventana Qt
-├── scripts/generate-third-party.py     regenera THIRD-PARTY.md
 ├── scripts/release-deb.sh              construye el .deb y publica el release
 ├── scripts/uninstall.sh
 ├── THIRD-PARTY.md                      licencias completas de dependencias

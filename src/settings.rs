@@ -2,8 +2,7 @@
 //!
 //! KIO llama al binario para cada miniatura; el binario consulta
 //! `~/.config/akgthumbs/config` y termina en silencio si el tipo está
-//! deshabilitado. La interfaz es el helper Qt `AKGThumbs-settings`; si no está
-//! instalado, se recurre a `kdialog`.
+//! deshabilitado. La interfaz usa `kdialog`, sin Qt ni Python.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -206,19 +205,8 @@ pub fn config_path() -> Option<PathBuf> {
     Some(base.join("akgthumbs").join("config"))
 }
 
-/// Abre la ventana de configuración. Prefiere `AKGThumbs-settings` (Qt, con
-/// botón «Acerca de») y usa `kdialog` si no está instalado.
+/// Abre la ventana de casillas. Devuelve `Ok(())` también si se cancela.
 pub fn run_dialog() -> Result<()> {
-    if let Some(helper) = helper_path() {
-        if let Ok(status) = Command::new(&helper).status() {
-            if status.success() {
-                return Ok(());
-            }
-            // El helper no pudo arrancar (p. ej. falta libqt6widgets6):
-            // se usa kdialog como respaldo.
-        }
-    }
-
     let settings = Settings::load();
     let Some(selected) = choose_formats(&settings)? else {
         return Ok(());
@@ -233,13 +221,6 @@ pub fn run_dialog() -> Result<()> {
     updated.save()?;
     popup("AKGThumbs: configuración guardada. Pulsa F5 en Dolphin.");
     Ok(())
-}
-
-/// El helper se instala junto al binario principal.
-fn helper_path() -> Option<PathBuf> {
-    let executable = std::env::current_exe().ok()?;
-    let helper = executable.parent()?.join("AKGThumbs-settings");
-    helper.is_file().then_some(helper)
 }
 
 /// Lanza `kdialog --checklist`. `None` significa que el usuario canceló.
