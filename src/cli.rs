@@ -28,6 +28,7 @@ pub enum Command {
     },
     Settings,
     Formats,
+    About,
     Help,
 }
 
@@ -60,6 +61,13 @@ where
             return Err(Error::Usage(usage()));
         }
         return Ok(Command::Formats);
+    }
+
+    if is(&first, "--about") {
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::About);
     }
 
     if is(&first, "-l") || is(&first, "--list") {
@@ -185,10 +193,12 @@ pub fn usage() -> String {
            AKGThumbs --cache <archivo|directorio> [tamaño] [--force]\n\
            AKGThumbs --settings\n\
            AKGThumbs --formats\n\
+           AKGThumbs --about\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          --settings abre la ventana de tipos de archivo.\n\
          --formats muestra los tipos habilitados sin abrir ventana.\n\
+         --about muestra los créditos y las licencias.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\
          --warm extrae una vez sin límite de tiempo para que Dolphin\n\
          complete la siguiente petición dentro de sus 5 segundos.\n\
@@ -335,12 +345,17 @@ mod tests {
             parse_from(args(&["--formats"])).unwrap(),
             Command::Formats
         );
+        assert_eq!(parse_from(args(&["--about"])).unwrap(), Command::About);
         assert!(matches!(
             parse_from(args(&["--settings", "extra"])),
             Err(Error::Usage(_))
         ));
         assert!(matches!(
             parse_from(args(&["--formats", "extra"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--about", "extra"])),
             Err(Error::Usage(_))
         ));
     }

@@ -223,6 +223,71 @@ pub fn run_dialog() -> Result<()> {
     Ok(())
 }
 
+/// Abre «Acerca de» con el icono del programa y el documento de licencias.
+pub fn about() -> Result<()> {
+    let mut command = Command::new("kdialog");
+    command
+        .arg("--title")
+        .arg("Acerca de AKGThumbs")
+        .arg("--icon")
+        .arg("akgthumbs")
+        .arg("--desktopfile")
+        .arg("akgthumbs");
+
+    match third_party_document() {
+        Some(document) => {
+            command
+                .arg("--textbox")
+                .arg(document)
+                .arg("640")
+                .arg("520");
+        }
+        None => {
+            command.arg("--msgbox").arg(about_text());
+        }
+    }
+
+    run_command(&mut command)
+}
+
+/// Documento instalado junto al binario: `<prefix>/share/doc/akgthumbs/`.
+fn third_party_document() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let document = executable
+        .parent()?
+        .join("../share/doc/akgthumbs/THIRD-PARTY.md");
+    document.is_file().then_some(document)
+}
+
+fn about_text() -> String {
+    format!(
+        "AKGThumbs {version}\n\
+         \n\
+         Generador rápido de miniaturas para archivos comprimidos\n\
+         en KDE Plasma y Dolphin.\n\
+         \n\
+         GitHub: https://github.com/akgeilani-tech/AKGThumbs\n\
+         Licencia: MIT OR Apache-2.0.\n\
+         \n\
+         Créditos:\n\
+         - KDialog (KDE, GPL-2.0-or-later)\n\
+         - UnRAR (RARLAB, licencia UnRAR)\n\
+         - DarkThumbs (inspiración, sin usar su código)\n\
+         - Dependencias Rust: ver THIRD-PARTY.md\n",
+        version = env!("CARGO_PKG_VERSION")
+    )
+}
+
+fn run_command(command: &mut Command) -> Result<()> {
+    match command.status() {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::Archive(
+            "kdialog no está instalado; instala el paquete kdialog".into(),
+        )),
+        Err(error) => Err(Error::Io(error)),
+    }
+}
+
 /// Lanza `kdialog --checklist`. `None` significa que el usuario canceló.
 fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
     let mut command = Command::new("kdialog");
@@ -230,6 +295,8 @@ fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
         .arg("--title")
         .arg("AKGThumbs")
         .arg("--icon")
+        .arg("akgthumbs")
+        .arg("--desktopfile")
         .arg("akgthumbs")
         .arg("--separate-output")
         .arg("--checklist")
@@ -281,6 +348,10 @@ fn popup(message: &str) {
     let _ = Command::new("kdialog")
         .arg("--title")
         .arg("AKGThumbs")
+        .arg("--icon")
+        .arg("akgthumbs")
+        .arg("--desktopfile")
+        .arg("akgthumbs")
         .arg("--passivepopup")
         .arg(message)
         .arg("3")

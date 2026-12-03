@@ -10,3 +10,12 @@ Terminal=false
 Categories=Utility;
 Keywords=miniaturas;thumbnails;7z;rar;zip;epub;
 StartupNotify=true
+Actions=Settings;About;
+
+[Desktop Action Settings]
+Name=Configurar tipos de archivo
+Exec=@BINDIR@/AKGThumbs --settings
+
+[Desktop Action About]
+Name=Acerca de AKGThumbs
+Exec=@BINDIR@/AKGThumbs --about

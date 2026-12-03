@@ -38,6 +38,7 @@ fn run() -> Result<()> {
             print!("{}", settings::report());
             Ok(())
         }
+        Command::About => settings::about(),
         Command::Thumbnail {
             input,
             output,

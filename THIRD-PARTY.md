@@ -1,3 +1,14 @@
+# Acerca de AKGThumbs
+
+Generador rápido de miniaturas para archivos comprimidos en KDE Plasma y
+Dolphin. Soporta 7z/CB7, RAR/CBR, ZIP/CBZ y EPUB.
+
+- GitHub: <https://github.com/akgeilani-tech/AKGThumbs>
+- Licencia: MIT OR Apache-2.0.
+- Autor: akgeilani-tech.
+
+`AKGThumbs --about` muestra este documento con KDialog.
+
 # Licencias de terceros
 
 AKGThumbs se distribuye bajo MIT OR Apache-2.0. Este archivo lista las dependencias que se enlazan en el binario, con la licencia declarada por cada paquete.

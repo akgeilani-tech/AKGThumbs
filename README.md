@@ -117,6 +117,9 @@ AKGThumbs --cache /ruta/con/modelos
 # Configuración de tipos de archivo (ventana y modo texto)
 AKGThumbs --settings
 AKGThumbs --formats
+
+# Créditos y licencias
+AKGThumbs --about
 ```
 
 ### Tipos de archivo
@@ -130,10 +133,16 @@ no hace falta reinstalar ni reiniciar Dolphin, solo pulsar F5. Un tipo
 desmarcado hace que el binario termine en silencio para ese formato.
 
 La ventana usa `kdialog --checklist`, el diálogo nativo de KDE. `--formats`
-muestra el estado en la terminal sin abrir ventana. La lista completa de
-dependencias y licencias está en `THIRD-PARTY.md`. Las miniaturas ya cacheadas
+muestra el estado en la terminal sin abrir ventana. Las miniaturas ya cacheadas
 por KIO pueden seguir viéndose hasta que caduquen; el cambio afecta a las
 nuevas.
+
+### Acerca de
+
+`AKGThumbs --about` abre un diálogo KDialog con el icono del programa, el enlace
+a GitHub y el documento `THIRD-PARTY.md` con los créditos y las licencias. El
+lanzador de Utilidades incluye la acción **Acerca de AKGThumbs** en su menú
+contextual.
 
 ### Cuando Dolphin no llega a tiempo
 
