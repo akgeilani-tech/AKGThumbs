@@ -2,6 +2,7 @@ use akgthumbs::archive;
 use akgthumbs::cache;
 use akgthumbs::cli::{self, Command};
 use akgthumbs::config;
+use akgthumbs::dolphin;
 use akgthumbs::select;
 use akgthumbs::settings;
 use akgthumbs::{thumb, Error, Result};
@@ -38,6 +39,7 @@ fn run() -> Result<()> {
             print!("{}", settings::report());
             Ok(())
         }
+        Command::EnableDolphin { quiet } => enable_dolphin(quiet),
         Command::Thumbnail {
             input,
             output,
@@ -110,6 +112,32 @@ fn run() -> Result<()> {
             }
         }
     }
+}
+
+/// Añade AKGThumbs a las vistas previas de Dolphin sin tocar otras casillas.
+fn enable_dolphin(quiet: bool) -> Result<()> {
+    let outcome = dolphin::enable()?;
+    if !quiet {
+        match outcome {
+            dolphin::Outcome::NoConfig | dolphin::Outcome::NoPlugins => println!(
+                "Dolphin habilitará todos los thumbnailers por defecto, \
+                 incluido AKGThumbs; no hay que modificar dolphinrc."
+            ),
+            dolphin::Outcome::EmptyPlugins => println!(
+                "La lista de vistas previas de Dolphin está vacía; se respeta \
+                 y no se modifica. Activa AKGThumbs en Configurar Dolphin → \
+                 Interfaz → Vistas previas."
+            ),
+            dolphin::Outcome::AlreadyEnabled => {
+                println!("AKGThumbs ya estaba habilitado en las vistas previas de Dolphin.")
+            }
+            dolphin::Outcome::Added(_) => println!(
+                "AKGThumbs añadido a las vistas previas de Dolphin. \
+                 Reinicia Dolphin para aplicarlo."
+            ),
+        }
+    }
+    Ok(())
 }
 
 /// Aviso único cuando se omite el presupuesto de bloque sólido.

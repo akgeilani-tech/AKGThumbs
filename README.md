@@ -73,6 +73,17 @@ https://github.com/akgeilani-tech/AKGThumbs/releases/latest/download/
 Con ella, `apt upgrade` y Discover muestran e instalan las versiones nuevas sin
 descargar el `.deb` a mano.
 
+Al terminar, el instalador añade AKGThumbs a las vistas previas de Dolphin del
+usuario que ejecuta `apt`. Si Dolphin no muestra la casilla activada (por
+ejemplo, al instalar con Discover o si `dolphinrc` ya tenía una lista antigua),
+ejecuta:
+
+```sh
+AKGThumbs --enable-dolphin
+```
+
+y reinicia Dolphin.
+
 Desinstalar:
 
 ```sh
@@ -93,7 +104,9 @@ el binario aunque `~/.local/bin` no esté en el `PATH` de la sesión gráfica.
 También instala el lanzador `akgthumbs-settings.desktop` en
 `~/.local/share/applications`, el icono en `~/.local/share/icons` y, si están
 las cabeceras de Qt 6, la ventana `AKGThumbs-settings`; el lanzador
-«AKGThumbs» aparece en **Utilidades**. Después, reinicia Dolphin.
+«AKGThumbs» aparece en **Utilidades**. El instalador añade AKGThumbs a las
+vistas previas de Dolphin con `AKGThumbs --enable-dolphin`. Después, reinicia
+Dolphin.
 
 Desinstalar:
 
@@ -122,6 +135,9 @@ AKGThumbs --cache /ruta/con/modelos
 # Configuración de tipos de archivo (ventana y modo texto)
 AKGThumbs --settings
 AKGThumbs --formats
+
+# Activar AKGThumbs en Configurar Dolphin → Interfaz → Vistas previas
+AKGThumbs --enable-dolphin
 ```
 
 ### Tipos de archivo
