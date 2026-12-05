@@ -137,21 +137,9 @@ if [ "$found" -eq 1 ]; then
 fi
 
 # Dolphin ignora los thumbnailers que no estén en su lista de plugins
-# habilitados ([PreviewSettings] Plugins en dolphinrc). Si la lista existe,
-# quitamos los ids antiguos y aseguramos el nuevo.
-if command -v kwriteconfig6 >/dev/null 2>&1 && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/dolphinrc" ]; then
-    plugins="$(kreadconfig6 --file dolphinrc --group PreviewSettings --key Plugins 2>/dev/null || true)"
-    if [ -n "$plugins" ]; then
-        cleaned="$(printf '%s' "$plugins" | tr ',' '\n' | grep -vxE 'darkthumbs-linux|AKGThumbs-Linux' | paste -sd, -)"
-        case ",$cleaned," in
-            *",AKGThumbs,"*) ;;
-            *) cleaned="${cleaned:+$cleaned,}AKGThumbs" ;;
-        esac
-        if [ "$cleaned" != "$plugins" ]; then
-            kwriteconfig6 --file dolphinrc --group PreviewSettings --key Plugins "$cleaned"
-            printf '\nDolphin: actualizado [PreviewSettings] Plugins con AKGThumbs.\n'
-        fi
-    fi
-fi
+# habilitados ([PreviewSettings] Plugins en dolphinrc). El binario añade
+# AKGThumbs conservando las demás casillas; si la lista no existe, no hace
+# falta crearla porque Dolphin habilita todos los thumbnailers por defecto.
+"$BIN_PATH" --enable-dolphin || true
 
 printf '\nReinicia Dolphin para que KIO recargue los thumbnailers.\n'

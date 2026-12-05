@@ -25,6 +25,41 @@ if [ "$1" = configure ]; then
             >/dev/null 2>&1 || true
         rm -rf "$tmp"
     fi
+
+    # Dolphin solo usa los thumbnailers de [PreviewSettings] Plugins. Muchas
+    # imágenes traen ese grupo en /etc/skel con una lista antigua que no
+    # incluye AKGThumbs, y el usuario nuevo vería la casilla desmarcada.
+    # Añadimos el id al usuario que instala sin tocar sus demás casillas.
+    enable_dolphin() {
+        name="$1"
+        case "$name" in
+            '' | root) return 1 ;;
+        esac
+        home="$(getent passwd "$name" 2>/dev/null | cut -d: -f6)"
+        [ -n "$home" ] || return 1
+        command -v runuser >/dev/null 2>&1 || return 1
+        runuser -u "$name" -- env \
+            HOME="$home" XDG_CONFIG_HOME="$home/.config" \
+            /usr/bin/AKGThumbs --enable-dolphin --quiet \
+            >/dev/null 2>&1 || return 1
+        return 0
+    }
+
+    installer="${SUDO_USER:-}"
+    if [ -z "$installer" ] && [ -n "${SUDO_UID:-}" ]; then
+        installer="$(getent passwd "$SUDO_UID" 2>/dev/null | cut -d: -f1)"
+    fi
+    if [ -z "$installer" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        installer="$(getent passwd "$PKEXEC_UID" 2>/dev/null | cut -d: -f1)"
+    fi
+
+    if enable_dolphin "$installer"; then
+        printf '%s\n' \
+            'AKGThumbs: reinicia Dolphin para que la casilla «AKGThumbs» aparezca activada en Vistas previas.'
+    else
+        printf '%s\n' \
+            'AKGThumbs: ejecuta «AKGThumbs --enable-dolphin» con tu usuario si la casilla no aparece activada en Dolphin → Interfaz → Vistas previas.'
+    fi
 fi
 
 exit 0

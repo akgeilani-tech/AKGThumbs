@@ -29,6 +29,9 @@ pub enum Command {
     Settings,
     Formats,
     About,
+    EnableDolphin {
+        quiet: bool,
+    },
     Help,
 }
 
@@ -68,6 +71,18 @@ where
             return Err(Error::Usage(usage()));
         }
         return Ok(Command::About);
+    }
+
+    if is(&first, "--enable-dolphin") {
+        let mut quiet = false;
+        for argument in arguments {
+            if is(&argument, "--quiet") {
+                quiet = true;
+            } else {
+                return Err(Error::Usage(usage()));
+            }
+        }
+        return Ok(Command::EnableDolphin { quiet });
     }
 
     if is(&first, "-l") || is(&first, "--list") {
@@ -194,11 +209,14 @@ pub fn usage() -> String {
            AKGThumbs --settings\n\
            AKGThumbs --formats\n\
            AKGThumbs --about\n\
+           AKGThumbs --enable-dolphin [--quiet]\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          --settings abre la ventana de tipos de archivo.\n\
          --formats muestra los tipos habilitados sin abrir ventana.\n\
          --about muestra los créditos y las licencias.\n\
+         --enable-dolphin añade AKGThumbs a la lista de vistas previas\n\
+         de Dolphin del usuario actual; no toca las demás casillas.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\
          --warm extrae una vez sin límite de tiempo para que Dolphin\n\
          complete la siguiente petición dentro de sus 5 segundos.\n\
@@ -346,6 +364,18 @@ mod tests {
             Command::Formats
         );
         assert_eq!(parse_from(args(&["--about"])).unwrap(), Command::About);
+        assert_eq!(
+            parse_from(args(&["--enable-dolphin"])).unwrap(),
+            Command::EnableDolphin { quiet: false }
+        );
+        assert_eq!(
+            parse_from(args(&["--enable-dolphin", "--quiet"])).unwrap(),
+            Command::EnableDolphin { quiet: true }
+        );
+        assert!(matches!(
+            parse_from(args(&["--enable-dolphin", "extra"])),
+            Err(Error::Usage(_))
+        ));
         assert!(matches!(
             parse_from(args(&["--settings", "extra"])),
             Err(Error::Usage(_))

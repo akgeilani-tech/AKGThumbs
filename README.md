@@ -68,6 +68,17 @@ https://github.com/akgeilani-tech/AKGThumbs/releases/latest/download/
 Con ella, `apt upgrade` y Discover muestran e instalan las versiones nuevas sin
 descargar el `.deb` a mano.
 
+Al terminar, el instalador añade AKGThumbs a las vistas previas de Dolphin del
+usuario que ejecuta `apt`. Si Dolphin no muestra la casilla activada (por
+ejemplo, al instalar con Discover o si `dolphinrc` ya tenía una lista antigua),
+ejecuta:
+
+```sh
+AKGThumbs --enable-dolphin
+```
+
+y reinicia Dolphin.
+
 Desinstalar:
 
 ```sh
@@ -88,7 +99,8 @@ el binario aunque `~/.local/bin` no esté en el `PATH` de la sesión gráfica.
 También instala el lanzador `akgthumbs-settings.desktop` en
 `~/.local/share/applications` y el icono en `~/.local/share/icons`; el lanzador
 «AKGThumbs» aparece en **Utilidades**. Necesita `kdialog` para abrir la ventana
-de configuración. Después, reinicia Dolphin.
+de configuración. El instalador añade AKGThumbs a las vistas previas de Dolphin
+con `AKGThumbs --enable-dolphin`. Después, reinicia Dolphin.
 
 Desinstalar:
 
@@ -120,6 +132,9 @@ AKGThumbs --formats
 
 # Créditos y licencias
 AKGThumbs --about
+
+# Activar AKGThumbs en Configurar Dolphin → Interfaz → Vistas previas
+AKGThumbs --enable-dolphin
 ```
 
 ### Tipos de archivo
