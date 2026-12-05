@@ -47,7 +47,7 @@ Descarga el paquete desde
 [Releases](https://github.com/akgeilani-tech/AKGThumbs/releases) e instálalo:
 
 ```sh
-sudo apt install ./akgthumbs_0.2.0_amd64.deb
+sudo apt install ./akgthumbs_0.2.1_amd64.deb
 ```
 
 El paquete instala todo el sistema:
