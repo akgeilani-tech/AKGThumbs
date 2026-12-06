@@ -90,6 +90,44 @@ Desinstalar:
 sudo apt remove akgthumbs
 ```
 
+## Instalar con el paquete RPM (Fedora)
+
+Descarga `akgthumbs-0.2.1-1.fc45.x86_64.rpm` desde
+[Releases](https://github.com/akgeilani-tech/AKGThumbs/releases) e instálalo con
+DNF:
+
+```sh
+sudo dnf install ./akgthumbs-0.2.1-1.fc45.x86_64.rpm
+```
+
+El RPM instala los mismos archivos que el `.deb` (binario, ventana Qt de
+configuración, thumbnailer, lanzador, tipo MIME, icono y documentación), pero no
+añade la fuente APT. Está construido para Fedora 45 x86_64 con KDE Plasma.
+
+Comprueba la descarga antes de instalar:
+
+```sh
+sha256sum -c akgthumbs-0.2.1-1.fc45.x86_64.rpm.sha256
+```
+
+Al terminar, el script de instalación añade AKGThumbs a las vistas previas de
+Dolphin del usuario que ejecuta `sudo`. Si la casilla no aparece activada,
+ejecuta:
+
+```sh
+AKGThumbs --enable-dolphin
+```
+
+y reinicia Dolphin.
+
+Desinstalar:
+
+```sh
+sudo dnf remove akgthumbs
+```
+
+El RPM no está firmado; el SHA-256 publicado permite comprobar la descarga.
+
 ## Instalar en el usuario
 
 ```sh
@@ -233,12 +271,15 @@ src/
 │       └── rar.rs
 ├── gui/akgthumbs-settings.cpp   ventana Qt con casillas y «Acerca de»
 ├── data/AKGThumbs.thumbnailer   plantilla con @BINDIR@
-├── packaging/                   .deb y fuente APT (<code>debian/</code>, icono, clave)
+├── packaging/                   paquetes .deb/.rpm y fuente APT (icono, clave)
+├── packaging/debian/            control y scripts del paquete .deb
+├── packaging/rpm/akgthumbs.spec.in  plantilla del paquete RPM
 ├── packaging/akgthumbs-settings.desktop.in  lanzador de Utilidades
 ├── scripts/install.sh                  genera el .thumbnailer con ruta absoluta
 ├── scripts/build-settings-gui.sh       compila la ventana Qt
 ├── scripts/generate-third-party.py     regenera THIRD-PARTY.md
 ├── scripts/release-deb.sh              construye el .deb y publica el release
+├── scripts/release-rpm.sh              construye el .rpm para Fedora
 ├── scripts/uninstall.sh
 ├── THIRD-PARTY.md                      licencias completas de dependencias
 └── tests/zip_integration.rs
