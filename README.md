@@ -47,7 +47,7 @@ Descarga el paquete desde
 [Releases](https://github.com/akgeilani-tech/AKGThumbs/releases) e instálalo:
 
 ```sh
-sudo apt install ./akgthumbs_0.2.1_amd64.deb
+sudo apt install ./akgthumbs_0.2.2_amd64.deb
 ```
 
 El paquete instala todo el sistema:
@@ -92,12 +92,12 @@ sudo apt remove akgthumbs
 
 ## Instalar con el paquete RPM (Fedora)
 
-Descarga `akgthumbs-0.2.1-1.fc45.x86_64.rpm` desde
+Descarga `akgthumbs-0.2.2-1.fc45.x86_64.rpm` desde
 [Releases](https://github.com/akgeilani-tech/AKGThumbs/releases) e instálalo con
 DNF:
 
 ```sh
-sudo dnf install ./akgthumbs-0.2.1-1.fc45.x86_64.rpm
+sudo dnf install ./akgthumbs-0.2.2-1.fc45.x86_64.rpm
 ```
 
 El RPM instala los mismos archivos que el `.deb` (binario, ventana Qt de
@@ -107,7 +107,7 @@ añade la fuente APT. Está construido para Fedora 45 x86_64 con KDE Plasma.
 Comprueba la descarga antes de instalar:
 
 ```sh
-sha256sum -c akgthumbs-0.2.1-1.fc45.x86_64.rpm.sha256
+sha256sum -c akgthumbs-0.2.2-1.fc45.x86_64.rpm.sha256
 ```
 
 Al terminar, el script de instalación añade AKGThumbs a las vistas previas de
