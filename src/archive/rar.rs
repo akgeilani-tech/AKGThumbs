@@ -1,22 +1,37 @@
 use std::path::Path;
 
-use unrar::Archive;
+use unrar::error::{Code, When};
+use unrar::{Archive, VolumeInfo};
 
 use crate::config::MAX_ENTRY_BYTES;
 use crate::select::{choose_index, EntryMeta};
 use crate::{Error, Result};
 
 fn map_error(error: unrar::error::UnrarError) -> Error {
-    Error::Archive(format!("rar: {error}"))
+    match (error.code, error.when) {
+        (Code::MissingPassword, _) | (Code::BadPassword, _) => {
+            Error::Password(format!("rar: {error}"))
+        }
+        (Code::EOpen, When::Process) => Error::Split(format!("rar: {error}")),
+        _ => Error::Archive(format!("rar: {error}")),
+    }
 }
 
 pub fn list(path: &Path) -> Result<Vec<EntryMeta>> {
     let listing = Archive::new(path).open_for_listing().map_err(map_error)?;
 
+    if listing.volume_info() != VolumeInfo::None {
+        return Err(Error::Split(format!(
+            "rar multivolumen: {}",
+            path.display()
+        )));
+    }
+
     if listing.has_encrypted_headers() {
-        return Err(Error::Unsupported(
-            "RAR con cabeceras cifradas".to_string(),
-        ));
+        return Err(Error::Password(format!(
+            "RAR con cabeceras cifradas: {}",
+            path.display()
+        )));
     }
 
     let mut entries = Vec::new();
@@ -33,7 +48,7 @@ pub fn list(path: &Path) -> Result<Vec<EntryMeta>> {
     Ok(entries)
 }
 
-pub fn extract_cover(path: &Path) -> Result<Vec<u8>> {
+pub fn extract_cover(path: &Path, force: bool) -> Result<Vec<u8>> {
     let entries = list(path)?;
     let index = choose_index(&entries)
         .ok_or_else(|| Error::NoImage(path.display().to_string()))?;
@@ -41,9 +56,17 @@ pub fn extract_cover(path: &Path) -> Result<Vec<u8>> {
 
     let mut archive = Archive::new(path).open_for_processing().map_err(map_error)?;
 
+    if archive.volume_info() != VolumeInfo::None {
+        return Err(Error::Split(format!(
+            "rar multivolumen: {}",
+            path.display()
+        )));
+    }
+
     // Igual que DarkThumbs: un RAR sólido obliga a descomprimir todo lo
-    // anterior para llegar a una entrada, así que es mejor no generar miniatura.
-    if archive.is_solid() {
+    // anterior para llegar a una entrada, así que la ruta normal lo rechaza;
+    // `force` (generación aceptada en segundo plano, --warm --force) lo permite.
+    if archive.is_solid() && !force {
         return Err(Error::Unsupported(
             "RAR sólido (descompresión lenta)".to_string(),
         ));

@@ -39,7 +39,11 @@ fn check_budget(is_solid: bool, unpack_bytes: u64, path: &Path) -> Result<()> {
 }
 
 fn map_error(error: sevenz_rust2::Error) -> Error {
-    Error::Archive(format!("7z: {error}"))
+    match &error {
+        sevenz_rust2::Error::PasswordRequired
+        | sevenz_rust2::Error::MaybeBadPassword(_) => Error::Password(format!("7z: {error}")),
+        _ => Error::Archive(format!("7z: {error}")),
+    }
 }
 
 fn read_entries(reader: &ArchiveReader<std::fs::File>) -> Vec<EntryMeta> {
@@ -47,11 +51,12 @@ fn read_entries(reader: &ArchiveReader<std::fs::File>) -> Vec<EntryMeta> {
         .archive()
         .files
         .iter()
-        .map(|entry| EntryMeta {
+        .enumerate()
+        .map(|(index, entry)| EntryMeta {
             name: entry.name().to_string(),
             size: entry.size(),
             is_dir: entry.is_directory(),
-            encrypted: false,
+            encrypted: reader.archive().is_file_encrypted(index),
         })
         .collect()
 }
@@ -75,9 +80,7 @@ pub fn extract_cover(path: &Path, force: bool) -> Result<Vec<u8>> {
         .ok_or_else(|| Error::NoImage(path.display().to_string()))?;
 
     if reader.archive().is_file_encrypted(index) {
-        return Err(Error::Unsupported(
-            "la entrada 7z está cifrada".to_string(),
-        ));
+        return Err(Error::Password("la entrada 7z está cifrada".to_string()));
     }
 
     if !force {

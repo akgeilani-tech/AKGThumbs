@@ -87,15 +87,20 @@ impl Format {
 }
 
 /// Conjunto de tipos habilitados. Si no hay configuración, todos lo están.
+/// Las opciones de archivos muy grandes se conservan en el mismo archivo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     enabled: BTreeSet<Format>,
+    pub large_files_enabled: bool,
+    pub large_files_confirm: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: Format::ALL.into_iter().collect(),
+            large_files_enabled: true,
+            large_files_confirm: true,
         }
     }
 }
@@ -135,13 +140,30 @@ impl Settings {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
-            let Some(format) = Format::from_id(key.trim()) else {
+            let key = key.trim();
+            let value = value.trim().to_ascii_lowercase();
+            let parsed = match value.as_str() {
+                "true" | "1" | "yes" | "on" => Some(true),
+                "false" | "0" | "no" | "off" => Some(false),
+                _ => None,
+            };
+            if key == "large_enabled" {
+                if let Some(value) = parsed {
+                    settings.large_files_enabled = value;
+                }
+                continue;
+            }
+            if key == "large_confirm" {
+                if let Some(value) = parsed {
+                    settings.large_files_confirm = value;
+                }
+                continue;
+            }
+            let Some(format) = Format::from_id(key) else {
                 continue;
             };
-            match value.trim().to_ascii_lowercase().as_str() {
-                "true" | "1" | "yes" | "on" => settings.set_enabled(format, true),
-                "false" | "0" | "no" | "off" => settings.set_enabled(format, false),
-                _ => {}
+            if let Some(value) = parsed {
+                settings.set_enabled(format, value);
             }
         }
         settings
@@ -162,6 +184,23 @@ impl Settings {
             });
             text.push('\n');
         }
+        text.push_str(
+            "\n# Habilitar miniaturas de archivos muy grandes (lentas o con errores rápidos).\n",
+        );
+        text.push_str("large_enabled=");
+        text.push_str(if self.large_files_enabled {
+            "true"
+        } else {
+            "false"
+        });
+        text.push_str("\n# Mostrar diálogo de confirmación antes de generarlas en segundo plano.\n");
+        text.push_str("large_confirm=");
+        text.push_str(if self.large_files_confirm {
+            "true"
+        } else {
+            "false"
+        });
+        text.push('\n');
         text
     }
 
@@ -224,9 +263,8 @@ pub fn run_dialog() -> Result<()> {
         return Ok(());
     };
 
-    let mut updated = Settings {
-        enabled: BTreeSet::new(),
-    };
+    let mut updated = settings.clone();
+    updated.enabled.clear();
     for format in Format::ALL {
         updated.set_enabled(format, selected.contains(&format));
     }
@@ -319,6 +357,19 @@ pub fn report() -> String {
         text.push_str(format.label());
         text.push('\n');
     }
+    text.push_str(&format!(
+        "\nArchivos muy grandes: {}\nDiálogo de confirmación: {}\n",
+        if settings.large_files_enabled {
+            "habilitado"
+        } else {
+            "deshabilitado"
+        },
+        if settings.large_files_confirm {
+            "sí"
+        } else {
+            "no"
+        }
+    ));
     match config_path() {
         Some(path) => {
             text.push_str(&format!("\nConfiguración: {}\n", path.display()));
@@ -377,8 +428,26 @@ mod tests {
         let mut settings = Settings::default();
         settings.set_enabled(Format::Zip, false);
         settings.set_enabled(Format::Cb7, false);
+        settings.large_files_enabled = false;
+        settings.large_files_confirm = false;
         let parsed = Settings::parse(&settings.to_config());
         assert_eq!(parsed, settings);
+    }
+
+    #[test]
+    fn parses_large_file_options() {
+        let settings = Settings::parse(
+            "large_enabled=false\n\
+             large_confirm=off\n\
+             zip=false\n",
+        );
+        assert!(!settings.large_files_enabled);
+        assert!(!settings.large_files_confirm);
+        assert!(!settings.is_enabled(Format::Zip));
+
+        let defaults = Settings::parse("zip=true\n");
+        assert!(defaults.large_files_enabled);
+        assert!(defaults.large_files_confirm);
     }
 
     #[test]

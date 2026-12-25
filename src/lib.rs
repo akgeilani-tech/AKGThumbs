@@ -11,6 +11,7 @@ pub mod dolphin;
 pub mod error;
 pub mod select;
 pub mod settings;
+pub mod slow;
 pub mod thumb;
 
 pub use error::{Error, Result};

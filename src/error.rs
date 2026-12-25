@@ -12,6 +12,8 @@ pub enum Error {
     Zip(zip::result::ZipError),
     Archive(String),
     NoImage(String),
+    Password(String),
+    Split(String),
     Unsupported(String),
     Usage(String),
 }
@@ -27,6 +29,8 @@ impl fmt::Display for Error {
             Error::NoImage(path) => {
                 write!(f, "no se encontró una imagen utilizable en {path}")
             }
+            Error::Password(what) => write!(f, "archivo con contraseña: {what}"),
+            Error::Split(what) => write!(f, "archivo dividido en partes: {what}"),
             Error::Unsupported(what) => write!(f, "no soportado: {what}"),
             Error::Usage(message) => write!(f, "{message}"),
         }

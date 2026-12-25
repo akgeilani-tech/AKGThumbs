@@ -192,10 +192,17 @@ desmarcado hace que el binario termine en silencio para ese formato.
 La ventana es un pequeño programa Qt (`AKGThumbs-settings`) instalado junto al
 binario. Tiene tamaño fijo: no se puede maximizar ni redimensionar. Si no se
 compiló, `--settings` recurre a `kdialog`. `--formats` muestra
-el estado en la terminal sin abrir ventana. La lista completa de dependencias y
-licencias está en `THIRD-PARTY.md`, también accesible desde «Acerca de». Las
-miniaturas ya cacheadas por KIO pueden seguir viéndose hasta que caduquen; el
-cambio afecta a las nuevas.
+el estado en la terminal sin abrir ventana. Incluye el grupo **Opciones
+especiales** con «Habilitar la generación de miniaturas en archivos muy grandes» y
+«Mostrar diálogo de confirmación» (este segundo solo se puede marcar mientras
+el primero esté marcado; ambos activos por defecto). Con la generación
+deshabilitada no se ofrece ni se genera el flujo especial de miniaturas lentas
+o con errores; con la generación habilitada y la confirmación deshabilitada se
+generan automáticamente en segundo plano sin diálogo. Las claves se guardan en
+el mismo archivo como `large_enabled` y `large_confirm`. La lista completa de
+dependencias y licencias está en `THIRD-PARTY.md`, también accesible desde
+«Acerca de». Las miniaturas ya cacheadas por KIO pueden seguir viéndose hasta
+que caduquen; el cambio afecta a las nuevas.
 
 ### Cuando Dolphin no llega a tiempo
 
@@ -213,10 +220,54 @@ Hay dos herramientas:
   decodificar. Solo actúa sobre **7z sólidos de 100 MB o más**; el resto se
   omite. Los bloques sólidos de más de **4 GiB** se rechazan salvo `--force`.
   Si la entrada ya está vigente, termina en milisegundos.
+- RAR sólido: la ruta normal lo rechaza, pero aparece en el aviso de fallos y,
+  al aceptar, se genera en segundo plano con `force`.
 
 `--cache` replica el MD5 del URI codificado por Qt y escribe en los cuatro
 niveles (`normal`, `large`, `x-large`, `xx-large`), así que funciona con
 cualquier escalado o tamaño de icono.
+
+### Aviso para miniaturas lentas
+
+Si una miniatura no termina en **4,5 segundos** (margen antes del corte de
+5 s de KIO), esa petición no escribe nada y registra el archivo como fallido,
+pero **no abre el aviso todavía**: AKGThumbs espera a que terminen todos los
+intentos normales del directorio (sin thumbnailers activos y un periodo de
+calma de 1,2 s). También registra los **errores rápidos** de generación (por
+ejemplo, un bloque sólido 7z que supera el presupuesto de 4 GiB), salvo:
+archivos con contraseña, archivos sin imágenes utilizables y archivos
+divididos en partes o multivolumen. Al final queda la lista de archivos que no
+se cargaron y se abre **un único aviso por directorio** con
+`kdialog --checklist` (o `zenity --question` si falta; el paquete RPM y las
+instalaciones KDE ya incluyen `kdialog`). El aviso:
+
+- Lista únicamente esos archivos fallidos (nombre y tamaño), todos marcados por
+  defecto. No incluye los que ya cargaron normalmente.
+- Avisa de que fallaron por el límite de 5 segundos, presupuesto de memoria u
+  otro error, y de que generarlas puede tardar y consumir memoria.
+- Intenta traer el diálogo al frente con un script efímero de KWin (si KWin no
+  expone D-Bus o el script falla, el aviso sigue funcionando).
+
+Al pulsar **Aceptar**, genera en segundo plano las miniaturas marcadas (en un
+proceso desacoplado, sin límite de tiempo y sin el presupuesto de bloque sólido
+7z), escribe el PNG en los cuatro niveles de la caché de KIO y muestra un aviso
+pasivo al terminar; pulsa F5 si no aparecen solas. Si se desmarcan archivos o
+se **cancela/cierra** el diálogo, esos archivos quedan sin miniatura. Al pulsar
+**F5** se vuelve a intentar cargar todo y, si vuelven a fallar, se pregunta de
+nuevo.
+
+Antes de renderizar, la ruta normal comprueba si ya existe una miniatura
+vigente en la caché de KIO (`Thumb::URI`, `Thumb::MTime` y `Thumb::Size`
+actuales). Si existe en cualquiera de los cuatro niveles, copia ese PNG a la
+salida sin extraer ni decodificar el archivo; `--cache` y la generación en
+segundo plano también reutilizan el PNG existente para completar los niveles
+que falten.
+
+Mientras hay un coordinador esperando, un aviso abierto o una generación en
+curso no se abren avisos duplicados para el directorio. El bloqueo se guarda en
+`$XDG_RUNTIME_DIR/akgthumbs/` (o un temporal por usuario) y se libera al
+terminar o si el proceso muere. Si la miniatura ya está en la caché de KIO, no
+se pregunta.
 
 KDE invoca el binario mediante el archivo `.thumbnailer` instalado en
 `/usr/share/thumbnailers` (paquete `.deb`) o en `~/.local/share/thumbnailers`
@@ -238,13 +289,15 @@ Exec=/usr/bin/AKGThumbs %i %o %s
 
 ## Limitaciones actuales
 
-- **RAR sólido**: se rechaza, igual que DarkThumbs, porque extraer una entrada
-  obliga a descomprimir las anteriores.
+- **RAR sólido**: la ruta normal lo rechaza (descomprimir hasta la imagen
+  puede ser lento); aparece en el aviso de errores y, si aceptas generarlo en
+  segundo plano, se extrae con `force`. `--warm --force` también lo permite.
 - **RAR multivolumen**: no probado.
 - **Archivos cifrados**: no se genera miniatura (no hay diálogo de contraseña).
 - **7z sólido**: funciona, pero puede ser lento si la imagen elegida está al
-  final del bloque. Si supera los 5 s de KIO, usar `--cache` (7z sólidos de
-  100 MB o más) o `--warm` seguido de F5 para los demás.
+  final del bloque. Si supera los 5 s de KIO, AKGThumbs pregunta si quieres
+  generarla en segundo plano; también puedes usar `--cache` (7z sólidos de
+  100 MB o más) o `--warm` seguido de F5.
 - **EPUB**: se trata como ZIP y se elige la primera imagen; no se parsea el
   `container.xml`/OPF todavía.
 - No hay plugin KIO nativo: se usa el estándar `.thumbnailer`, disponible en
@@ -263,6 +316,7 @@ src/
 │   ├── error.rs
 │   ├── select.rs        filtros, cover y orden natural
 │   ├── settings.rs      tipos habilitados, config y ventana de ajustes
+│   ├── slow.rs          presupuesto de 4,5 s, espera del lote y aviso único con las miniaturas fallidas
 │   ├── thumb.rs         decodificación, escalado y PNG
 │   └── archive/
 │       ├── mod.rs       detección por firma/extensión
@@ -282,7 +336,8 @@ src/
 ├── scripts/release-rpm.sh              construye el .rpm para Fedora
 ├── scripts/uninstall.sh
 ├── THIRD-PARTY.md                      licencias completas de dependencias
-└── tests/zip_integration.rs
+├── tests/zip_integration.rs
+└── tests/slow_prompt.rs                aviso, bloqueo y generación en segundo plano
 ```
 
 ## Licencia

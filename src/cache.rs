@@ -1,9 +1,11 @@
 //! Precálculo de miniaturas en la caché de KIO.
 //!
-//! Solo se usa para 7z sólidos grandes, cuyo tiempo de decodificación puede
-//! superar el límite fijo de 5 s de `FilePreviewJob`. Se replica la clave
-//! (MD5 del URI codificado por Qt) y el nivel (`normal`, `large`, `x-large`,
-//! `xx-large`), y se escriben los metadatos que KIO valida.
+//! Se usa para 7z sólidos grandes (`--cache`), cuyo tiempo de decodificación
+//! puede superar el límite fijo de 5 s de `FilePreviewJob`, y para la
+//! generación en segundo plano que el usuario acepta cuando una miniatura
+//! tarda demasiado. Se replica la clave (MD5 del URI codificado por Qt) y el
+//! nivel (`normal`, `large`, `x-large`, `xx-large`), y se escriben los
+//! metadatos que KIO valida.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +21,14 @@ use crate::{thumb, Error, Result};
 const TIERS: [&str; 4] = ["normal", "large", "x-large", "xx-large"];
 
 const SOFTWARE: &str = "KDE Thumbnail Generator AKGThumbs (7z, RAR, ZIP, EPUB)";
-const SEVENZ_MIME: &str = "application/x-7z-compressed";
+
+fn mime_for(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Zip => "application/zip",
+        Kind::SevenZ => "application/x-7z-compressed",
+        Kind::Rar => "application/vnd.rar",
+    }
+}
 
 #[derive(Debug)]
 pub struct Outcome {
@@ -40,44 +49,80 @@ pub fn is_eligible(path: &Path) -> Result<bool> {
     archive::sevenz::is_solid(path)
 }
 
+struct CacheKey {
+    uri: String,
+    mtime: i64,
+    size: u64,
+    key: String,
+}
+
+impl CacheKey {
+    fn for_path(path: &Path) -> Result<Self> {
+        let metadata = fs::metadata(path)?;
+        let mtime = mtime_secs(&metadata)?;
+        let size = metadata.len();
+        let uri = qt_file_url(path);
+        let key = md5_hex(uri.as_bytes());
+        Ok(Self {
+            uri,
+            mtime,
+            size,
+            key,
+        })
+    }
+
+    fn is_current(&self, target: &Path) -> bool {
+        entry_is_current(target, &self.uri, self.mtime, self.size)
+    }
+}
+
 /// Genera la miniatura y la escribe en los cuatro niveles de la caché de KIO.
-/// Si ya hay una entrada vigente en todos, no vuelve a decodificar el archivo.
-/// `force` omite el presupuesto de bloque sólido 7z.
+/// Si ya hay una entrada vigente, reutiliza su PNG para completar los niveles
+/// que falten sin volver a decodificar el archivo. `force` omite el presupuesto
+/// de bloque sólido 7z.
 pub fn precache(path: &Path, size: u32, force: bool) -> Result<Outcome> {
     let path = absolute(path)?;
-    let metadata = fs::metadata(&path)?;
-    let mtime = mtime_secs(&metadata)?;
-    let file_size = metadata.len();
-    let uri = qt_file_url(&path);
-    let key = md5_hex(uri.as_bytes());
+    let info = CacheKey::for_path(&path)?;
     let root = cache_root();
-
     let targets: Vec<PathBuf> = TIERS
         .iter()
-        .map(|tier| root.join(tier).join(format!("{key}.png")))
+        .map(|tier| root.join(tier).join(format!("{}.png", info.key)))
         .collect();
 
-    if targets
-        .iter()
-        .all(|target| entry_is_current(target, &uri, mtime, file_size))
-    {
+    if let Some(existing) = targets.iter().rev().find(|target| info.is_current(target)) {
+        let missing: Vec<&PathBuf> = targets
+            .iter()
+            .filter(|target| !info.is_current(target))
+            .collect();
+        if missing.is_empty() {
+            return Ok(Outcome {
+                elapsed: Duration::ZERO,
+                written: 0,
+                already_cached: true,
+            });
+        }
+        let bytes = fs::read(existing)?;
+        for target in &missing {
+            write_atomic(target, &bytes)?;
+        }
         return Ok(Outcome {
             elapsed: Duration::ZERO,
-            written: 0,
-            already_cached: true,
+            written: missing.len(),
+            already_cached: false,
         });
     }
 
     let start = Instant::now();
+    let kind = archive::detect(&path)?;
     let data = archive::extract_cover_with_force(&path, force)?;
 
-    let mtime_text = mtime.to_string();
-    let size_text = file_size.to_string();
+    let mtime_text = info.mtime.to_string();
+    let size_text = info.size.to_string();
     let text: [(&str, &str); 5] = [
-        ("Thumb::URI", uri.as_str()),
+        ("Thumb::URI", info.uri.as_str()),
         ("Thumb::MTime", mtime_text.as_str()),
         ("Thumb::Size", size_text.as_str()),
-        ("Thumb::Mimetype", SEVENZ_MIME),
+        ("Thumb::Mimetype", mime_for(kind)),
         ("Software", SOFTWARE),
     ];
     let png = thumb::render_png(&data, size, &text)?;
@@ -91,6 +136,29 @@ pub fn precache(path: &Path, size: u32, force: bool) -> Result<Outcome> {
         written: targets.len(),
         already_cached: false,
     })
+}
+
+/// Si existe una miniatura vigente en la caché de KIO para `path`, la copia a
+/// `output` y devuelve `Ok(true)` sin volver a renderizar. Devuelve `Ok(false)`
+/// si no hay ninguna entrada vigente.
+pub fn copy_current_to(path: &Path, output: &Path) -> Result<bool> {
+    let path = absolute(path)?;
+    let info = CacheKey::for_path(&path)?;
+    let root = cache_root();
+    for tier in TIERS.iter().rev() {
+        let target = root.join(tier).join(format!("{}.png", info.key));
+        if info.is_current(&target) {
+            let bytes = fs::read(&target)?;
+            if let Some(parent) = output.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent)?;
+                }
+            }
+            fs::write(output, &bytes)?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Convierte a absoluta sin resolver enlaces simbólicos.
@@ -144,6 +212,11 @@ fn md5_hex(bytes: &[u8]) -> String {
     let mut hasher = Md5::new();
     hasher.update(bytes);
     format!("{:x}", hasher.finalize())
+}
+
+/// Clave de la miniatura en la caché de KIO para un archivo local absoluto.
+pub fn cache_key(path: &Path) -> String {
+    md5_hex(qt_file_url(path).as_bytes())
 }
 
 fn cache_root() -> PathBuf {

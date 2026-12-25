@@ -63,6 +63,57 @@ pub fn detect(path: &Path) -> Result<Kind> {
     }
 }
 
+/// Indica si el nombre de archivo corresponde a un archivo dividido en partes
+/// o a un volumen de un archivo multivolumen.
+pub fn is_multipart_path(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+
+    // 7z.001, zip.002, rar.003, cbz.001...
+    if let Some((stem, extension)) = lower.rsplit_once('.') {
+        if extension.len() >= 3 && extension.chars().all(|character| character.is_ascii_digit()) {
+            if let Some((_, archive_extension)) = stem.rsplit_once('.') {
+                if matches!(
+                    archive_extension,
+                    "7z" | "zip" | "rar" | "cbz" | "cb7" | "cbr"
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    // name.part1.rar, name.part01.7z, name.part2.zip...
+    if let Some((stem, extension)) = lower.rsplit_once('.') {
+        if matches!(extension, "7z" | "zip" | "rar" | "cbz" | "cb7" | "cbr") {
+            if let Some(start) = stem.rfind(".part") {
+                let rest = &stem[start + 5..];
+                if !rest.is_empty()
+                    && rest.chars().all(|character| character.is_ascii_digit())
+                {
+                    return true;
+                }
+            }
+        }
+    }
+
+    // Volúmenes antiguos de RAR (archivo.r00) y de ZIP (archivo.z01).
+    if let Some((_, extension)) = lower.rsplit_once('.') {
+        let bytes = extension.as_bytes();
+        if bytes.len() == 3
+            && matches!(bytes[0], b'r' | b'z')
+            && bytes[1].is_ascii_digit()
+            && bytes[2].is_ascii_digit()
+        {
+            return true;
+        }
+    }
+
+    false
+}
+
 pub fn list(path: &Path) -> Result<Vec<EntryMeta>> {
     match detect(path)? {
         Kind::Zip => zip::list(path),
@@ -77,13 +128,14 @@ pub fn extract_cover(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// Igual que [`extract_cover`], pero `force` omite el presupuesto de bloque
-/// sólido 7z. Solo lo usan `--warm` y `--cache`; la ruta normal de KIO nunca
-/// fuerza la extracción de un bloque que supere `MAX_SOLID_BLOCK_BYTES`.
+/// sólido 7z y permite extraer un RAR sólido. La ruta normal de KIO nunca fuerza
+/// un bloque 7z que supere `MAX_SOLID_BLOCK_BYTES` ni un RAR sólido; lo usan
+/// `--warm`/`--cache` y la generación aceptada en segundo plano.
 pub fn extract_cover_with_force(path: &Path, force: bool) -> Result<Vec<u8>> {
     match detect(path)? {
         Kind::Zip => zip::extract_cover(path),
         Kind::SevenZ => sevenz::extract_cover(path, force),
-        Kind::Rar => rar::extract_cover(path),
+        Kind::Rar => rar::extract_cover(path, force),
     }
 }
 
@@ -132,5 +184,31 @@ mod tests {
     fn rejects_unknown_extension() {
         let path = temp_file("g.txt", b"hello");
         assert!(matches!(detect(&path), Err(Error::Unsupported(_))));
+    }
+
+    #[test]
+    fn recognizes_multipart_archive_names() {
+        for name in [
+            "pack.7z.001",
+            "pack.7z.002",
+            "pack.zip.001",
+            "pack.part1.rar",
+            "pack.part02.7z",
+            "pack.r00",
+            "pack.z01",
+            "pack.part3.zip",
+        ] {
+            assert!(is_multipart_path(Path::new(name)), "debió ser multiparte: {name}");
+        }
+        for name in [
+            "pack.7z",
+            "pack.zip",
+            "pack.rar",
+            "foto2024.png",
+            "part.7z",
+            "pack.part1",
+        ] {
+            assert!(!is_multipart_path(Path::new(name)), "no debió ser multiparte: {name}");
+        }
     }
 }

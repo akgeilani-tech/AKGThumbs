@@ -5,6 +5,7 @@ use akgthumbs::config;
 use akgthumbs::dolphin;
 use akgthumbs::select;
 use akgthumbs::settings;
+use akgthumbs::slow;
 use akgthumbs::{thumb, Error, Result};
 
 use std::path::{Path, PathBuf};
@@ -45,13 +46,40 @@ fn run() -> Result<()> {
             output,
             size,
         } => {
-            if !settings::Settings::load().allows_path(&input) {
+            let settings = settings::Settings::load();
+            if !settings.allows_path(&input) {
                 return Ok(());
             }
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
-            let data = archive::extract_cover(&input)?;
-            thumb::make_thumbnail(&data, size, &output)?;
-            Ok(())
+            if cache::copy_current_to(&input, &output)? {
+                return Ok(());
+            }
+            let _activity = slow::ActivityGuard::start(&input);
+            match slow::render_with_budget(&input, &output, size, slow::THUMB_BUDGET) {
+                slow::Attempt::Ready(Ok(())) => Ok(()),
+                slow::Attempt::Ready(Err(error)) => {
+                    if settings.large_files_enabled
+                        && slow::should_offer_error(&error, &input)
+                    {
+                        let _ = slow::request_prompt(
+                            &input,
+                            size,
+                            settings.large_files_confirm,
+                        );
+                    }
+                    Err(error)
+                }
+                slow::Attempt::Slow => {
+                    if settings.large_files_enabled {
+                        slow::request_prompt(&input, size, settings.large_files_confirm)
+                    } else {
+                        Ok(())
+                    }
+                }
+            }
+        }
+        Command::SlowPrompt { input, size, auto } => {
+            slow::prompt_and_generate(&input, size, !auto)
         }
         Command::List { input } => {
             let kind = archive::detect(&input)?;
@@ -144,8 +172,9 @@ fn enable_dolphin(quiet: bool) -> Result<()> {
 fn warn_force(force: bool) {
     if force {
         println!(
-            "aviso: --force omite el presupuesto de bloque sólido 7z; un bloque \
-             grande puede consumir varios GB de memoria y provocar OOM."
+            "aviso: --force omite el presupuesto de bloque sólido 7z y permite \
+             RAR sólido; un bloque grande puede consumir varios GB de memoria y \
+             provocar OOM."
         );
     }
 }

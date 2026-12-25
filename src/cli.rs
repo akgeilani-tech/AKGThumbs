@@ -26,6 +26,13 @@ pub enum Command {
         size: u32,
         force: bool,
     },
+    /// Uso interno: proceso desacoplado que pregunta al usuario y genera en
+    /// segundo plano una miniatura lenta.
+    SlowPrompt {
+        input: PathBuf,
+        size: u32,
+        auto: bool,
+    },
     Settings,
     Formats,
     EnableDolphin {
@@ -116,6 +123,34 @@ where
             input: PathBuf::from(input),
             size,
             force,
+        });
+    }
+
+    if is(&first, "--slow-prompt") {
+        let input = arguments
+            .next()
+            .ok_or_else(|| Error::Usage(usage()))?;
+        let mut size = None;
+        let mut auto = false;
+        for argument in arguments {
+            if is(&argument, "--auto") {
+                auto = true;
+            } else if size.is_none() {
+                let value = argument
+                    .to_str()
+                    .and_then(|value| value.parse::<u32>().ok())
+                    .ok_or_else(|| {
+                        Error::Usage(format!("tamaño inválido: {argument:?}\n{}", usage()))
+                    })?;
+                size = Some(value);
+            } else {
+                return Err(Error::Usage(usage()));
+            }
+        }
+        return Ok(Command::SlowPrompt {
+            input: PathBuf::from(input),
+            size: size.unwrap_or(crate::config::DEFAULT_SIZE),
+            auto,
         });
     }
 
@@ -327,6 +362,54 @@ mod tests {
         ));
         assert!(matches!(
             parse_from(args(&["--cache", "a.7z", "abc"])),
+            Err(Error::Usage(_))
+        ));
+    }
+
+    #[test]
+    fn parses_slow_prompt_mode() {
+        assert_eq!(
+            parse_from(args(&["--slow-prompt", "a.7z"])).unwrap(),
+            Command::SlowPrompt {
+                input: PathBuf::from("a.7z"),
+                size: crate::config::DEFAULT_SIZE,
+                auto: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--slow-prompt", "a.7z", "256"])).unwrap(),
+            Command::SlowPrompt {
+                input: PathBuf::from("a.7z"),
+                size: 256,
+                auto: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--slow-prompt", "a.7z", "128", "--auto"])).unwrap(),
+            Command::SlowPrompt {
+                input: PathBuf::from("a.7z"),
+                size: 128,
+                auto: true,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--slow-prompt", "a.7z", "--auto"])).unwrap(),
+            Command::SlowPrompt {
+                input: PathBuf::from("a.7z"),
+                size: crate::config::DEFAULT_SIZE,
+                auto: true,
+            }
+        );
+        assert!(matches!(
+            parse_from(args(&["--slow-prompt"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--slow-prompt", "a.7z", "abc"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--slow-prompt", "a.7z", "256", "extra"])),
             Err(Error::Usage(_))
         ));
     }

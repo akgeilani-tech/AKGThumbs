@@ -66,6 +66,8 @@ QHash<QString, bool> readSettings()
     for (const Format &format : kFormats) {
         values.insert(formatId(format), true);
     }
+    values.insert(QStringLiteral("large_enabled"), true);
+    values.insert(QStringLiteral("large_confirm"), true);
 
     QFile file(configPath());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -85,11 +87,14 @@ QHash<QString, bool> readSettings()
         const QString key = line.left(separator).trimmed();
         const QString value = line.mid(separator + 1).trimmed().toLower();
 
-        bool known = false;
-        for (const Format &format : kFormats) {
-            if (key == formatId(format)) {
-                known = true;
-                break;
+        bool known = key == QLatin1String("large_enabled")
+            || key == QLatin1String("large_confirm");
+        if (!known) {
+            for (const Format &format : kFormats) {
+                if (key == formatId(format)) {
+                    known = true;
+                    break;
+                }
             }
         }
         if (!known) {
@@ -126,6 +131,12 @@ bool writeSettings(const QHash<QString, bool> &values)
         const QString id = formatId(format);
         out << format.id << '=' << (values.value(id, true) ? "true" : "false") << '\n';
     }
+    out << "\n# Habilitar miniaturas de archivos muy grandes (lentas o con errores rápidos).\n";
+    out << "large_enabled="
+        << (values.value(QStringLiteral("large_enabled"), true) ? "true" : "false") << '\n';
+    out << "# Mostrar diálogo de confirmación antes de generarlas en segundo plano.\n";
+    out << "large_confirm="
+        << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
     return file.commit();
 }
 
@@ -253,6 +264,10 @@ int main(int argc, char **argv)
             out << format.id << '='
                 << (values.value(formatId(format), true) ? "true" : "false") << '\n';
         }
+        out << "large_enabled="
+            << (values.value(QStringLiteral("large_enabled"), true) ? "true" : "false") << '\n';
+        out << "large_confirm="
+            << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
         return 0;
     }
 
@@ -276,6 +291,23 @@ int main(int argc, char **argv)
         boxes.insert(id, box);
     }
     layout->addWidget(group);
+
+    auto *largeGroup = new QGroupBox(QStringLiteral("Opciones especiales"), &dialog);
+    auto *largeLayout = new QVBoxLayout(largeGroup);
+    auto *largeEnabled = new QCheckBox(
+        QStringLiteral("Habilitar la generación de miniaturas en archivos muy grandes"),
+        largeGroup);
+    largeEnabled->setChecked(current.value(QStringLiteral("large_enabled"), true));
+    largeLayout->addWidget(largeEnabled);
+    auto *largeConfirm = new QCheckBox(
+        QStringLiteral("Mostrar diálogo de confirmación"),
+        largeGroup);
+    largeConfirm->setChecked(current.value(QStringLiteral("large_confirm"), true));
+    largeConfirm->setEnabled(largeEnabled->isChecked());
+    largeLayout->addWidget(largeConfirm);
+    QObject::connect(largeEnabled, &QCheckBox::toggled,
+                     largeConfirm, &QWidget::setEnabled);
+    layout->addWidget(largeGroup);
 
     auto *bottom = new QHBoxLayout;
     auto *about = new QPushButton(QStringLiteral("Acerca de"), &dialog);
@@ -304,6 +336,8 @@ int main(int argc, char **argv)
         for (auto it = boxes.constBegin(); it != boxes.constEnd(); ++it) {
             values.insert(it.key(), it.value()->isChecked());
         }
+        values.insert(QStringLiteral("large_enabled"), largeEnabled->isChecked());
+        values.insert(QStringLiteral("large_confirm"), largeConfirm->isChecked());
         if (!writeSettings(values)) {
             QMessageBox::critical(&dialog, QStringLiteral("AKGThumbs"),
                                   QStringLiteral("No se pudo guardar la configuración."));
