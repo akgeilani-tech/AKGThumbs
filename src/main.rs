@@ -3,6 +3,7 @@ use akgthumbs::cache;
 use akgthumbs::cli::{self, Command};
 use akgthumbs::config;
 use akgthumbs::dolphin;
+use akgthumbs::folder;
 use akgthumbs::select;
 use akgthumbs::settings;
 use akgthumbs::slow;
@@ -47,6 +48,13 @@ fn run() -> Result<()> {
             size,
         } => {
             let settings = settings::Settings::load();
+            if settings.folder_icons_enabled {
+                if let Some(parent) = input.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        folder::apply_best_effort(parent);
+                    }
+                }
+            }
             if !settings.allows_path(&input) {
                 return Ok(());
             }
@@ -128,6 +136,7 @@ fn run() -> Result<()> {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
             warn_force(force);
             if input.is_dir() {
+                apply_folder_icon_if_enabled(&input);
                 warm_directory(&input, size, force)
             } else {
                 let elapsed = warm_one(&input, size, force)?;
@@ -152,12 +161,44 @@ fn run() -> Result<()> {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
             warn_force(force);
             if input.is_dir() {
+                apply_folder_icon_if_enabled(&input);
                 cache_directory(&input, size, force)
             } else {
                 cache_one(&input, size, force)
             }
         }
+        Command::FolderIcons { input, recursive } => folder_icons_command(&input, recursive),
     }
+}
+
+/// Aplica el icono de carpeta en `--warm`/`--cache` sobre directorios solo si
+/// el ajuste está activo; es una línea informativa, no un error fatal.
+fn apply_folder_icon_if_enabled(directory: &Path) {
+    if !settings::Settings::load().folder_icons_enabled {
+        return;
+    }
+    match folder::apply(directory) {
+        Ok(outcome) => println!("icono de carpeta: {}", outcome.describe()),
+        Err(error) => println!("icono de carpeta: error: {error}"),
+    }
+}
+
+/// `--folder-icons <directorio> [--recursive]`: aplicación explícita,
+/// independiente del ajuste automático.
+fn folder_icons_command(input: &Path, recursive: bool) -> Result<()> {
+    if !input.is_dir() {
+        return Err(Error::Archive(format!(
+            "no es un directorio: {}",
+            input.display()
+        )));
+    }
+    for directory in folder::directories(input, recursive) {
+        match folder::apply(&directory) {
+            Ok(outcome) => println!("{}: {}", directory.display(), outcome.describe()),
+            Err(error) => println!("{}: error: {error}", directory.display()),
+        }
+    }
+    Ok(())
 }
 
 /// Añade AKGThumbs a las vistas previas de Dolphin sin tocar otras casillas.

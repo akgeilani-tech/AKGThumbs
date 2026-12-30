@@ -22,6 +22,7 @@
 #include <QString>
 #include <QTextBrowser>
 #include <QTextStream>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -68,6 +69,7 @@ QHash<QString, bool> readSettings()
     }
     values.insert(QStringLiteral("large_enabled"), true);
     values.insert(QStringLiteral("large_confirm"), true);
+    values.insert(QStringLiteral("folder_icons_enabled"), true);
 
     QFile file(configPath());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -88,7 +90,8 @@ QHash<QString, bool> readSettings()
         const QString value = line.mid(separator + 1).trimmed().toLower();
 
         bool known = key == QLatin1String("large_enabled")
-            || key == QLatin1String("large_confirm");
+            || key == QLatin1String("large_confirm")
+            || key == QLatin1String("folder_icons_enabled");
         if (!known) {
             for (const Format &format : kFormats) {
                 if (key == formatId(format)) {
@@ -137,6 +140,9 @@ bool writeSettings(const QHash<QString, bool> &values)
     out << "# Mostrar diálogo de confirmación antes de generarlas en segundo plano.\n";
     out << "large_confirm="
         << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
+    out << "\n# Usar .folder.svg, .folder.png o .folder.ico como icono de la carpeta.\n";
+    out << "folder_icons_enabled="
+        << (values.value(QStringLiteral("folder_icons_enabled"), true) ? "true" : "false") << '\n';
     return file.commit();
 }
 
@@ -268,6 +274,8 @@ int main(int argc, char **argv)
             << (values.value(QStringLiteral("large_enabled"), true) ? "true" : "false") << '\n';
         out << "large_confirm="
             << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
+        out << "folder_icons_enabled="
+            << (values.value(QStringLiteral("folder_icons_enabled"), true) ? "true" : "false") << '\n';
         return 0;
     }
 
@@ -290,6 +298,36 @@ int main(int argc, char **argv)
         groupLayout->addWidget(box);
         boxes.insert(id, box);
     }
+
+    auto *folderRow = new QHBoxLayout;
+    auto *folderIcons = new QCheckBox(
+        QStringLiteral("Usar icono de carpeta (.folder.svg, .png o .ico)"), group);
+    folderIcons->setChecked(current.value(QStringLiteral("folder_icons_enabled"), true));
+    folderRow->addWidget(folderIcons);
+    folderRow->addStretch();
+    auto *folderHelp = new QToolButton(group);
+    folderHelp->setText(QStringLiteral("?"));
+    folderHelp->setToolTip(QStringLiteral("¿Cómo colocar el icono de la carpeta?"));
+    folderHelp->setAccessibleName(QStringLiteral("Ayuda sobre iconos de carpeta"));
+    folderHelp->setAutoRaise(true);
+    folderHelp->setFixedSize(22, 22);
+    folderRow->addWidget(folderHelp);
+    groupLayout->addLayout(folderRow);
+    QObject::connect(folderHelp, &QToolButton::clicked, &dialog, [&dialog] {
+        QMessageBox::information(
+            &dialog,
+            QStringLiteral("Iconos de carpeta"),
+            QStringLiteral(
+                "Para poner un icono propio a una carpeta, guarda dentro de ella un archivo "
+                "oculto llamado .folder.svg, .folder.png o .folder.ico.\n\n"
+                "Si hay varios, se usa .folder.svg, después .folder.png y finalmente .folder.ico.\n\n"
+                "AKGThumbs crea o actualiza el archivo oculto .directory de la carpeta con "
+                "Icon=./.folder.svg (o el formato elegido) y conserva el resto de ajustes. "
+                "Se aplica al generar miniaturas de archivos de la carpeta, con "
+                "AKGThumbs --warm <carpeta>, AKGThumbs --cache <carpeta> o "
+                "AKGThumbs --folder-icons <carpeta>.\n\n"
+                "Pulsa F5 en Dolphin (o reinícialo) para ver el cambio."));
+    });
     layout->addWidget(group);
 
     auto *largeGroup = new QGroupBox(QStringLiteral("Opciones especiales"), &dialog);
@@ -338,6 +376,7 @@ int main(int argc, char **argv)
         }
         values.insert(QStringLiteral("large_enabled"), largeEnabled->isChecked());
         values.insert(QStringLiteral("large_confirm"), largeConfirm->isChecked());
+        values.insert(QStringLiteral("folder_icons_enabled"), folderIcons->isChecked());
         if (!writeSettings(values)) {
             QMessageBox::critical(&dialog, QStringLiteral("AKGThumbs"),
                                   QStringLiteral("No se pudo guardar la configuración."));

@@ -9,6 +9,7 @@ pub mod cli;
 pub mod config;
 pub mod dolphin;
 pub mod error;
+pub mod folder;
 pub mod select;
 pub mod settings;
 pub mod slow;

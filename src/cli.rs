@@ -38,6 +38,10 @@ pub enum Command {
     EnableDolphin {
         quiet: bool,
     },
+    FolderIcons {
+        input: PathBuf,
+        recursive: bool,
+    },
     Help,
 }
 
@@ -82,6 +86,22 @@ where
             }
         }
         return Ok(Command::EnableDolphin { quiet });
+    }
+
+    if is(&first, "--folder-icons") {
+        let mut recursive = false;
+        let mut input = None;
+        for argument in arguments {
+            if is(&argument, "--recursive") {
+                recursive = true;
+            } else if input.is_none() {
+                input = Some(PathBuf::from(argument));
+            } else {
+                return Err(Error::Usage(usage()));
+            }
+        }
+        let input = input.ok_or_else(|| Error::Usage(usage()))?;
+        return Ok(Command::FolderIcons { input, recursive });
     }
 
     if is(&first, "-l") || is(&first, "--list") {
@@ -236,12 +256,16 @@ pub fn usage() -> String {
            AKGThumbs --settings\n\
            AKGThumbs --formats\n\
            AKGThumbs --enable-dolphin [--quiet]\n\
+           AKGThumbs --folder-icons <directorio> [--recursive]\n\
          \n\
          Formatos: 7z, cb7, rar, cbr, zip, cbz, epub.\n\
          --settings abre la ventana de tipos de archivo.\n\
          --formats muestra los tipos habilitados sin abrir ventana.\n\
          --enable-dolphin añade AKGThumbs a la lista de vistas previas\n\
          de Dolphin del usuario actual; no toca las demás casillas.\n\
+         --folder-icons aplica .directory con .folder.svg, .folder.png o\n\
+         .folder.ico (prioridad .svg > .png > .ico); --recursive incluye\n\
+         subdirectorios.\n\
          El tamaño es el lado máximo de la miniatura en píxeles.\n\
          --warm extrae una vez sin límite de tiempo para que Dolphin\n\
          complete la siguiente petición dentro de sus 5 segundos.\n\
@@ -456,6 +480,33 @@ mod tests {
             parse_from(args(&["--formats", "extra"])),
             Err(Error::Usage(_))
         ));
+    }
+
+    #[test]
+    fn parses_folder_icons_mode() {
+        assert_eq!(
+            parse_from(args(&["--folder-icons", "/tmp/carpeta"])).unwrap(),
+            Command::FolderIcons {
+                input: PathBuf::from("/tmp/carpeta"),
+                recursive: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--folder-icons", "/tmp/carpeta", "--recursive"])).unwrap(),
+            Command::FolderIcons {
+                input: PathBuf::from("/tmp/carpeta"),
+                recursive: true,
+            }
+        );
+        assert!(matches!(
+            parse_from(args(&["--folder-icons"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(matches!(
+            parse_from(args(&["--folder-icons", "a", "b"])),
+            Err(Error::Usage(_))
+        ));
+        assert!(usage().contains("--folder-icons"));
     }
 
     #[test]

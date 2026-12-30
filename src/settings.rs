@@ -93,6 +93,7 @@ pub struct Settings {
     enabled: BTreeSet<Format>,
     pub large_files_enabled: bool,
     pub large_files_confirm: bool,
+    pub folder_icons_enabled: bool,
 }
 
 impl Default for Settings {
@@ -101,6 +102,7 @@ impl Default for Settings {
             enabled: Format::ALL.into_iter().collect(),
             large_files_enabled: true,
             large_files_confirm: true,
+            folder_icons_enabled: true,
         }
     }
 }
@@ -159,6 +161,12 @@ impl Settings {
                 }
                 continue;
             }
+            if key == "folder_icons_enabled" {
+                if let Some(value) = parsed {
+                    settings.folder_icons_enabled = value;
+                }
+                continue;
+            }
             let Some(format) = Format::from_id(key) else {
                 continue;
             };
@@ -196,6 +204,16 @@ impl Settings {
         text.push_str("\n# Mostrar diálogo de confirmación antes de generarlas en segundo plano.\n");
         text.push_str("large_confirm=");
         text.push_str(if self.large_files_confirm {
+            "true"
+        } else {
+            "false"
+        });
+        text.push('\n');
+        text.push_str(
+            "\n# Usar .folder.svg, .folder.png o .folder.ico como icono de la carpeta.\n",
+        );
+        text.push_str("folder_icons_enabled=");
+        text.push_str(if self.folder_icons_enabled {
             "true"
         } else {
             "false"
@@ -259,15 +277,16 @@ pub fn run_dialog() -> Result<()> {
     }
 
     let settings = Settings::load();
-    let Some(selected) = choose_formats(&settings)? else {
+    let Some(selection) = choose_formats(&settings)? else {
         return Ok(());
     };
 
     let mut updated = settings.clone();
     updated.enabled.clear();
     for format in Format::ALL {
-        updated.set_enabled(format, selected.contains(&format));
+        updated.set_enabled(format, selection.formats.contains(&format));
     }
+    updated.folder_icons_enabled = selection.folder_icons_enabled;
     updated.save()?;
     popup("AKGThumbs: configuración guardada. Pulsa F5 en Dolphin.");
     Ok(())
@@ -280,8 +299,15 @@ fn helper_path() -> Option<PathBuf> {
     helper.is_file().then_some(helper)
 }
 
+struct KdialogSelection {
+    formats: BTreeSet<Format>,
+    folder_icons_enabled: bool,
+}
+
 /// Lanza `kdialog --checklist`. `None` significa que el usuario canceló.
-fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
+/// KDialog 26.04 no admite botón extra `?`, así que la ayuda de los iconos de
+/// carpeta se muestra en el texto del diálogo.
+fn choose_formats(settings: &Settings) -> Result<Option<KdialogSelection>> {
     let mut command = Command::new("kdialog");
     command
         .arg("--title")
@@ -290,7 +316,12 @@ fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
         .arg("akgthumbs")
         .arg("--separate-output")
         .arg("--checklist")
-        .arg("Tipos de archivo");
+        .arg(
+            "Tipos de archivo\n\n\
+             Iconos de carpeta: coloca un archivo .folder.svg, .folder.png o \
+             .folder.ico dentro de la carpeta (prioridad .svg > .png > .ico). \
+             AKGThumbs actualiza su .directory; pulsa F5 en Dolphin para verlo.",
+        );
     for format in Format::ALL {
         command
             .arg(format.id())
@@ -301,6 +332,14 @@ fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
                 "off"
             });
     }
+    command
+        .arg("folder_icons_enabled")
+        .arg("Iconos de carpeta (.folder.svg/.png/.ico)")
+        .arg(if settings.folder_icons_enabled {
+            "on"
+        } else {
+            "off"
+        });
 
     let output = match command.output() {
         Ok(output) => output,
@@ -314,13 +353,20 @@ fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
 
     match output.status.code() {
         Some(0) => {
-            let mut selected = BTreeSet::new();
+            let mut formats = BTreeSet::new();
+            let mut folder_icons_enabled = false;
             for line in String::from_utf8_lossy(&output.stdout).lines() {
-                if let Some(format) = Format::from_id(line.trim()) {
-                    selected.insert(format);
+                let line = line.trim();
+                if line == "folder_icons_enabled" {
+                    folder_icons_enabled = true;
+                } else if let Some(format) = Format::from_id(line) {
+                    formats.insert(format);
                 }
             }
-            Ok(Some(selected))
+            Ok(Some(KdialogSelection {
+                formats,
+                folder_icons_enabled,
+            }))
         }
         Some(1) => Ok(None),
         _ => {
@@ -368,6 +414,14 @@ pub fn report() -> String {
             "sí"
         } else {
             "no"
+        }
+    ));
+    text.push_str(&format!(
+        "Iconos de carpeta (.folder.svg, .folder.png o .folder.ico): {}\n",
+        if settings.folder_icons_enabled {
+            "habilitado"
+        } else {
+            "deshabilitado"
         }
     ));
     match config_path() {
@@ -430,8 +484,25 @@ mod tests {
         settings.set_enabled(Format::Cb7, false);
         settings.large_files_enabled = false;
         settings.large_files_confirm = false;
+        settings.folder_icons_enabled = false;
         let parsed = Settings::parse(&settings.to_config());
         assert_eq!(parsed, settings);
+    }
+
+    #[test]
+    fn parses_folder_icons_option_defaults_to_enabled() {
+        assert!(Settings::default().folder_icons_enabled);
+        assert!(Settings::parse("zip=true\n").folder_icons_enabled);
+        for value in ["false", "0", "no", "off"] {
+            let settings = Settings::parse(&format!("folder_icons_enabled={value}\n"));
+            assert!(!settings.folder_icons_enabled, "valor: {value}");
+        }
+        for value in ["true", "1", "yes", "on"] {
+            let settings = Settings::parse(&format!("folder_icons_enabled={value}\n"));
+            assert!(settings.folder_icons_enabled, "valor: {value}");
+        }
+        let report = report();
+        assert!(report.contains("Iconos de carpeta"));
     }
 
     #[test]

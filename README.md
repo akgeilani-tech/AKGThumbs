@@ -176,6 +176,10 @@ AKGThumbs --formats
 
 # Activar AKGThumbs en Configurar Dolphin → Interfaz → Vistas previas
 AKGThumbs --enable-dolphin
+
+# Aplicar iconos .folder.* de una carpeta (y opcionalmente sus subcarpetas)
+AKGThumbs --folder-icons /ruta/con/carpetas
+AKGThumbs --folder-icons /ruta/con/carpetas --recursive
 ```
 
 ### Tipos de archivo
@@ -203,6 +207,35 @@ el mismo archivo como `large_enabled` y `large_confirm`. La lista completa de
 dependencias y licencias está en `THIRD-PARTY.md`, también accesible desde
 «Acerca de». Las miniaturas ya cacheadas por KIO pueden seguir viéndose hasta
 que caduquen; el cambio afecta a las nuevas.
+
+Dentro del grupo **Tipos de archivo** hay además la casilla **Usar icono de
+carpeta (.folder.svg, .png o .ico)** y un botón **?** con la ayuda. La opción se
+guarda como `folder_icons_enabled` (activada por defecto).
+
+### Iconos de carpeta
+
+Para dar a una carpeta un icono propio, coloca dentro de ella un archivo oculto
+llamado `.folder.svg`, `.folder.png` o `.folder.ico`. Si hay varios, se usa
+`.folder.svg`, después `.folder.png` y finalmente `.folder.ico`. AKGThumbs
+escribe o actualiza el archivo oculto `.directory` de la carpeta con
+`[Desktop Entry] Icon=./.folder.<ext>`, conservando `[Dolphin]` y el resto de
+claves. KIO/Dolphin lee ese archivo para el icono de la carpeta.
+
+La aplicación es automática en tres casos, siempre que la casilla esté activa:
+
+- al generar la miniatura de cualquier archivo de esa carpeta (ruta normal de
+  KIO), por ejemplo un ZIP o un CBZ;
+- en `--warm <carpeta>` y `--cache <carpeta>`;
+- con el comando explícito `AKGThumbs --folder-icons <carpeta> [--recursive]`,
+  que funciona aunque la casilla esté desactivada y no sigue enlaces
+  simbólicos de directorios.
+
+Si no existe ningún `.folder.*` no se toca `.directory` ni se borra un icono
+existente. La escritura es atómica y se protege con un bloqueo por directorio.
+Pulsa **F5** en Dolphin (o reinícialo) para ver el cambio; si editas el contenido
+de un icono con el mismo nombre puede hacer falta reiniciar Dolphin por su caché
+de pixmaps. En carpetas sin archivos compatibles o con las vistas previas
+desactivadas, usa `--folder-icons`.
 
 ### Cuando Dolphin no llega a tiempo
 
@@ -305,6 +338,11 @@ Exec=/usr/bin/AKGThumbs %i %o %s
   100 MB o más) o `--warm` seguido de F5.
 - **EPUB**: se trata como ZIP y se elige la primera imagen; no se parsea el
   `container.xml`/OPF todavía.
+- **Iconos de carpeta**: no hay proceso residente; el icono se aplica al pasar
+  el thumbnailer por la carpeta, con `--warm`/`--cache` o con `--folder-icons`.
+  No se borra automáticamente el `Icon=` de `.directory` al quitar `.folder.*`.
+  En sistemas sin el plugin de imagen ICO/SVG de Qt el formato correspondiente
+  puede no renderizarse en Dolphin.
 - No hay plugin KIO nativo: se usa el estándar `.thumbnailer`, disponible en
   KIO ≥ 6.6. Un plugin C++/FFI queda como optimización futura.
 
@@ -319,6 +357,7 @@ src/
 │   ├── cache.rs         precálculo en la caché de KIO (7z sólidos grandes)
 │   ├── config.rs        límites y extensiones
 │   ├── error.rs
+│   ├── folder.rs        iconos de carpeta .folder.svg/.png/.ico y .directory
 │   ├── select.rs        filtros, cover y orden natural
 │   ├── settings.rs      tipos habilitados, config y ventana de ajustes
 │   ├── slow.rs          presupuesto de 4,5 s, espera del lote y aviso único con las miniaturas fallidas
