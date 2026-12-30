@@ -29,6 +29,88 @@ pub const THUMB_BUDGET: Duration = Duration::from_millis(4_500);
 /// KIO terminó de intentar cargar todas las miniaturas del lote.
 const SETTLE_QUIET: Duration = Duration::from_millis(1_200);
 
+/// Un archivo modificado hace menos de esto puede seguir copiándose o
+/// comprimiéndose; solo entonces se hace la sonda de estabilidad.
+const RECENT_CHANGE_WINDOW: Duration = Duration::from_secs(3);
+
+/// Ventana entre dos `stat` para detectar que el archivo sigue creciendo o
+/// cambiando (copia, movimiento entre sistemas o compresión en curso).
+const STABILITY_PROBE: Duration = Duration::from_millis(150);
+
+/// Instantánea de metadatos para detectar cambios durante la generación.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileStamp {
+    len: u64,
+    mtime: (i64, i64),
+    ctime: (i64, i64),
+}
+
+impl FileStamp {
+    pub fn capture(path: &Path) -> Option<Self> {
+        let metadata = fs::metadata(path).ok()?;
+        let modified = metadata
+            .modified()
+            .ok()?
+            .duration_since(UNIX_EPOCH)
+            .ok()?;
+        Some(Self {
+            len: metadata.len(),
+            mtime: (modified.as_secs() as i64, i64::from(modified.subsec_nanos())),
+            ctime: (metadata.ctime(), metadata.ctime_nsec()),
+        })
+    }
+
+    fn is_recent(&self) -> bool {
+        let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+            return false;
+        };
+        let age = (now.as_secs() as i64).saturating_sub(self.ctime.0);
+        age >= 0 && age <= RECENT_CHANGE_WINDOW.as_secs() as i64
+    }
+
+    /// `true` si el archivo cambió (o desapareció) desde esta instantánea.
+    pub fn changed_since(&self, path: &Path) -> bool {
+        match Self::capture(path) {
+            Some(current) => current != *self,
+            None => true,
+        }
+    }
+}
+
+/// Detecta si un archivo regular se está copiando, moviendo o comprimiendo.
+/// Los archivos con ctime antiguo se consideran estables sin sonda; para los
+/// recientes se comparan dos `stat` separados por `STABILITY_PROBE`.
+pub fn file_is_busy(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    let Some(first) = FileStamp::capture(path) else {
+        return false;
+    };
+    if first.len == 0 && first.is_recent() {
+        return true;
+    }
+    if !first.is_recent() {
+        return false;
+    }
+    thread::sleep(STABILITY_PROBE);
+    match FileStamp::capture(path) {
+        Some(second) => second != first,
+        None => true,
+    }
+}
+
+/// `true` si el archivo cambió desde `stamp` o sigue en movimiento ahora.
+pub fn is_unstable_since(stamp: Option<&FileStamp>, path: &Path) -> bool {
+    match stamp {
+        Some(stamp) if !stamp.changed_since(path) => file_is_busy(path),
+        _ => true,
+    }
+}
+
 /// Resultado de intentar generar la miniatura dentro del presupuesto.
 #[derive(Debug)]
 pub enum Attempt {
@@ -163,6 +245,11 @@ pub fn should_offer_error(error: &Error, path: &Path) -> bool {
     if archive::is_multipart_path(path) {
         return false;
     }
+    if let Error::Io(io_error) = error {
+        if io_error.kind() == std::io::ErrorKind::NotFound {
+            return false;
+        }
+    }
     !matches!(error, Error::NoImage(_) | Error::Password(_) | Error::Split(_))
 }
 
@@ -221,7 +308,8 @@ pub fn prompt_and_generate(input: &Path, size: u32, confirm: bool) -> Result<()>
     let result = (|| -> Result<()> {
         wait_until_quiet(&dir_key, SETTLE_QUIET);
         let pending = take_pending(&dir_key);
-        let candidates = candidates_from_pending(&path, &pending);
+        let mut candidates = candidates_from_pending(&path, &pending);
+        candidates.retain(|candidate| !file_is_busy(&candidate.path));
         if candidates.is_empty() {
             return Ok(());
         }
@@ -250,11 +338,19 @@ pub fn prompt_and_generate(input: &Path, size: u32, confirm: bool) -> Result<()>
             let started = Instant::now();
             let mut generated = 0usize;
             let mut failed = 0usize;
+            let mut skipped = 0usize;
             for candidate in &selected {
+                if file_is_busy(&candidate.path) {
+                    skipped += 1;
+                    continue;
+                }
                 match cache::precache(&candidate.path, size, true) {
                     Ok(_) => generated += 1,
                     Err(_) => failed += 1,
                 }
+            }
+            if generated == 0 && failed == 0 {
+                return Ok(());
             }
 
             let elapsed = started.elapsed().as_secs_f64();
@@ -267,6 +363,9 @@ pub fn prompt_and_generate(input: &Path, size: u32, confirm: bool) -> Result<()>
                 format!("AKGThumbs: {generated} {noun} en segundo plano en {elapsed:.1} s");
             if failed > 0 {
                 message.push_str(&format!(" ({failed} con error)"));
+            }
+            if skipped > 0 {
+                message.push_str(&format!(" ({skipped} omitidas por estar en curso)"));
             }
             message.push_str(". Pulsa F5 si no aparecen.");
             notify(&message);
@@ -882,6 +981,31 @@ mod tests {
         assert_eq!(only_trigger.len(), 1);
         assert_eq!(only_trigger[0].path, trigger);
 
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn file_stamp_detects_changes_and_busy_probe() {
+        let directory = temp_dir("stamp");
+        let path = directory.join("archivo.cbz");
+        fs::write(&path, b"PK\x03\x04").unwrap();
+        let stamp = FileStamp::capture(&path).unwrap();
+        assert!(!stamp.changed_since(&path));
+        assert!(!file_is_busy(&path));
+
+        let writer = path.clone();
+        let handle = thread::spawn(move || {
+            let mut file = OpenOptions::new().append(true).open(&writer).unwrap();
+            for _ in 0..8 {
+                let _ = file.write_all(b"x");
+                let _ = file.flush();
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        thread::sleep(Duration::from_millis(30));
+        assert!(file_is_busy(&path), "el archivo en crecimiento debe detectarse");
+        handle.join().unwrap();
+        assert!(stamp.changed_since(&path));
         fs::remove_dir_all(&directory).unwrap();
     }
 

@@ -51,13 +51,28 @@ fn run() -> Result<()> {
                 return Ok(());
             }
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
+            if slow::file_is_busy(&input) {
+                return Ok(());
+            }
             if cache::copy_current_to(&input, &output)? {
                 return Ok(());
             }
+            let stamp = slow::FileStamp::capture(&input);
             let _activity = slow::ActivityGuard::start(&input);
             match slow::render_with_budget(&input, &output, size, slow::THUMB_BUDGET) {
-                slow::Attempt::Ready(Ok(())) => Ok(()),
+                slow::Attempt::Ready(Ok(())) => {
+                    if stamp
+                        .as_ref()
+                        .is_some_and(|stamp| stamp.changed_since(&input))
+                    {
+                        let _ = std::fs::remove_file(&output);
+                    }
+                    Ok(())
+                }
                 slow::Attempt::Ready(Err(error)) => {
+                    if slow::is_unstable_since(stamp.as_ref(), &input) {
+                        return Err(error);
+                    }
                     if settings.large_files_enabled
                         && slow::should_offer_error(&error, &input)
                     {
@@ -70,6 +85,9 @@ fn run() -> Result<()> {
                     Err(error)
                 }
                 slow::Attempt::Slow => {
+                    if slow::is_unstable_since(stamp.as_ref(), &input) {
+                        return Ok(());
+                    }
                     if settings.large_files_enabled {
                         slow::request_prompt(&input, size, settings.large_files_confirm)
                     } else {

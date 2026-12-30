@@ -591,6 +591,40 @@ fn auto_prompt_generates_without_dialog() {
 }
 
 #[test]
+fn file_being_copied_is_skipped_without_dialog() {
+    let dirs = Dirs::new("busy");
+    fake_kdialog(&dirs.bin, &dirs.log, 0);
+    let dir_key = cache::cache_key(&dirs.root);
+    let path = dirs.root.join("copiando.cbz");
+    fs::write(&path, b"PK\x03\x04").unwrap();
+    let writer = path.clone();
+    let handle = std::thread::spawn(move || {
+        let mut file = fs::OpenOptions::new().append(true).open(&writer).unwrap();
+        for _ in 0..14 {
+            let _ = file.write_all(b"x");
+            let _ = file.flush();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    std::thread::sleep(Duration::from_millis(50));
+    let output = dirs
+        .command(
+            "binary",
+            &[path.to_str().unwrap(), dirs.root.join("out.png").to_str().unwrap(), "256"],
+        )
+        .output()
+        .unwrap();
+    handle.join().unwrap();
+    assert!(output.status.success(), "el archivo en curso debe omitirse en silencio");
+    assert!(!dirs.root.join("out.png").exists());
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!dirs.log.exists(), "no debió abrirse diálogo durante la copia");
+    assert!(!dirs.pending_path(&dir_key).exists());
+    assert!(!dirs.lock_path(&dir_key).exists());
+}
+
+#[test]
 fn disabled_large_option_skips_prompt() {
     let dirs = Dirs::new("disabled");
     fake_kdialog(&dirs.bin, &dirs.log, 0);

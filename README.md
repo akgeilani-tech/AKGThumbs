@@ -263,6 +263,11 @@ salida sin extraer ni decodificar el archivo; `--cache` y la generación en
 segundo plano también reutilizan el PNG existente para completar los niveles
 que falten.
 
+Si el archivo se está **copiando, moviendo o comprimiendo** (sus metadatos
+siguen cambiando), AKGThumbs lo omite en silencio: no genera miniatura, no lo
+apunta como fallido y no abre diálogo. Al terminar la operación, un F5 lo
+reintenta.
+
 Mientras hay un coordinador esperando, un aviso abierto o una generación en
 curso no se abren avisos duplicados para el directorio. El bloqueo se guarda en
 `$XDG_RUNTIME_DIR/akgthumbs/` (o un temporal por usuario) y se libera al
