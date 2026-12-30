@@ -41,7 +41,9 @@ pub enum Command {
     FolderIcons {
         input: PathBuf,
         recursive: bool,
+        confirm: bool,
     },
+    SyncContextMenu,
     Help,
 }
 
@@ -90,10 +92,13 @@ where
 
     if is(&first, "--folder-icons") {
         let mut recursive = false;
+        let mut confirm = false;
         let mut input = None;
         for argument in arguments {
             if is(&argument, "--recursive") {
                 recursive = true;
+            } else if is(&argument, "--confirm") {
+                confirm = true;
             } else if input.is_none() {
                 input = Some(PathBuf::from(argument));
             } else {
@@ -101,7 +106,18 @@ where
             }
         }
         let input = input.ok_or_else(|| Error::Usage(usage()))?;
-        return Ok(Command::FolderIcons { input, recursive });
+        return Ok(Command::FolderIcons {
+            input,
+            recursive,
+            confirm,
+        });
+    }
+
+    if is(&first, "--sync-context-menu") {
+        if arguments.next().is_some() {
+            return Err(Error::Usage(usage()));
+        }
+        return Ok(Command::SyncContextMenu);
     }
 
     if is(&first, "-l") || is(&first, "--list") {
@@ -489,6 +505,7 @@ mod tests {
             Command::FolderIcons {
                 input: PathBuf::from("/tmp/carpeta"),
                 recursive: false,
+                confirm: false,
             }
         );
         assert_eq!(
@@ -496,6 +513,15 @@ mod tests {
             Command::FolderIcons {
                 input: PathBuf::from("/tmp/carpeta"),
                 recursive: true,
+                confirm: false,
+            }
+        );
+        assert_eq!(
+            parse_from(args(&["--folder-icons", "--confirm", "/tmp/carpeta"])).unwrap(),
+            Command::FolderIcons {
+                input: PathBuf::from("/tmp/carpeta"),
+                recursive: false,
+                confirm: true,
             }
         );
         assert!(matches!(
@@ -507,6 +533,18 @@ mod tests {
             Err(Error::Usage(_))
         ));
         assert!(usage().contains("--folder-icons"));
+    }
+
+    #[test]
+    fn parses_sync_context_menu_mode() {
+        assert_eq!(
+            parse_from(args(&["--sync-context-menu"])).unwrap(),
+            Command::SyncContextMenu
+        );
+        assert!(matches!(
+            parse_from(args(&["--sync-context-menu", "extra"])),
+            Err(Error::Usage(_))
+        ));
     }
 
     #[test]

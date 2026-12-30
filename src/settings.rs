@@ -93,7 +93,8 @@ pub struct Settings {
     enabled: BTreeSet<Format>,
     pub large_files_enabled: bool,
     pub large_files_confirm: bool,
-    pub folder_icons_enabled: bool,
+    pub folder_context_menu_enabled: bool,
+    pub folder_context_menu_confirm: bool,
 }
 
 impl Default for Settings {
@@ -102,7 +103,8 @@ impl Default for Settings {
             enabled: Format::ALL.into_iter().collect(),
             large_files_enabled: true,
             large_files_confirm: true,
-            folder_icons_enabled: true,
+            folder_context_menu_enabled: true,
+            folder_context_menu_confirm: true,
         }
     }
 }
@@ -134,6 +136,7 @@ impl Settings {
 
     pub fn parse(text: &str) -> Self {
         let mut settings = Self::default();
+        let mut has_folder_menu_key = false;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -161,9 +164,25 @@ impl Settings {
                 }
                 continue;
             }
-            if key == "folder_icons_enabled" {
+            if key == "folder_context_menu_enabled" {
                 if let Some(value) = parsed {
-                    settings.folder_icons_enabled = value;
+                    settings.folder_context_menu_enabled = value;
+                    has_folder_menu_key = true;
+                }
+                continue;
+            }
+            if key == "folder_icons_enabled" {
+                // Compatibilidad con la clave anterior al menú contextual.
+                if let Some(value) = parsed {
+                    if !has_folder_menu_key {
+                        settings.folder_context_menu_enabled = value;
+                    }
+                }
+                continue;
+            }
+            if key == "folder_context_menu_confirm" {
+                if let Some(value) = parsed {
+                    settings.folder_context_menu_confirm = value;
                 }
                 continue;
             }
@@ -210,10 +229,19 @@ impl Settings {
         });
         text.push('\n');
         text.push_str(
-            "\n# Usar .folder.svg, .folder.png o .folder.ico como icono de la carpeta.\n",
+            "\n# Habilitar cambio de icono de carpeta en el menú contextual de Dolphin.\n",
         );
-        text.push_str("folder_icons_enabled=");
-        text.push_str(if self.folder_icons_enabled {
+        text.push_str("folder_context_menu_enabled=");
+        text.push_str(if self.folder_context_menu_enabled {
+            "true"
+        } else {
+            "false"
+        });
+        text.push_str(
+            "\n# Mostrar diálogo de confirmación antes de aplicar el icono desde el menú.\n",
+        );
+        text.push_str("folder_context_menu_confirm=");
+        text.push_str(if self.folder_context_menu_confirm {
             "true"
         } else {
             "false"
@@ -269,6 +297,7 @@ pub fn run_dialog() -> Result<()> {
     if let Some(helper) = helper_path() {
         if let Ok(status) = Command::new(&helper).status() {
             if status.success() {
+                let _ = crate::context_menu::sync_from_settings();
                 return Ok(());
             }
             // El helper no pudo arrancar (p. ej. falta libqt6widgets6):
@@ -277,16 +306,15 @@ pub fn run_dialog() -> Result<()> {
     }
 
     let settings = Settings::load();
-    let Some(selection) = choose_formats(&settings)? else {
+    let Some(selected) = choose_formats(&settings)? else {
         return Ok(());
     };
 
     let mut updated = settings.clone();
     updated.enabled.clear();
     for format in Format::ALL {
-        updated.set_enabled(format, selection.formats.contains(&format));
+        updated.set_enabled(format, selected.contains(&format));
     }
-    updated.folder_icons_enabled = selection.folder_icons_enabled;
     updated.save()?;
     popup("AKGThumbs: configuración guardada. Pulsa F5 en Dolphin.");
     Ok(())
@@ -299,15 +327,8 @@ fn helper_path() -> Option<PathBuf> {
     helper.is_file().then_some(helper)
 }
 
-struct KdialogSelection {
-    formats: BTreeSet<Format>,
-    folder_icons_enabled: bool,
-}
-
 /// Lanza `kdialog --checklist`. `None` significa que el usuario canceló.
-/// KDialog 26.04 no admite botón extra `?`, así que la ayuda de los iconos de
-/// carpeta se muestra en el texto del diálogo.
-fn choose_formats(settings: &Settings) -> Result<Option<KdialogSelection>> {
+fn choose_formats(settings: &Settings) -> Result<Option<BTreeSet<Format>>> {
     let mut command = Command::new("kdialog");
     command
         .arg("--title")
@@ -316,12 +337,7 @@ fn choose_formats(settings: &Settings) -> Result<Option<KdialogSelection>> {
         .arg("akgthumbs")
         .arg("--separate-output")
         .arg("--checklist")
-        .arg(
-            "Tipos de archivo\n\n\
-             Iconos de carpeta: coloca un archivo .folder.svg, .folder.png o \
-             .folder.ico dentro de la carpeta (prioridad .svg > .png > .ico). \
-             AKGThumbs actualiza su .directory; pulsa F5 en Dolphin para verlo.",
-        );
+        .arg("Tipos de archivo");
     for format in Format::ALL {
         command
             .arg(format.id())
@@ -332,14 +348,6 @@ fn choose_formats(settings: &Settings) -> Result<Option<KdialogSelection>> {
                 "off"
             });
     }
-    command
-        .arg("folder_icons_enabled")
-        .arg("Iconos de carpeta (.folder.svg/.png/.ico)")
-        .arg(if settings.folder_icons_enabled {
-            "on"
-        } else {
-            "off"
-        });
 
     let output = match command.output() {
         Ok(output) => output,
@@ -353,20 +361,13 @@ fn choose_formats(settings: &Settings) -> Result<Option<KdialogSelection>> {
 
     match output.status.code() {
         Some(0) => {
-            let mut formats = BTreeSet::new();
-            let mut folder_icons_enabled = false;
+            let mut selected = BTreeSet::new();
             for line in String::from_utf8_lossy(&output.stdout).lines() {
-                let line = line.trim();
-                if line == "folder_icons_enabled" {
-                    folder_icons_enabled = true;
-                } else if let Some(format) = Format::from_id(line) {
-                    formats.insert(format);
+                if let Some(format) = Format::from_id(line.trim()) {
+                    selected.insert(format);
                 }
             }
-            Ok(Some(KdialogSelection {
-                formats,
-                folder_icons_enabled,
-            }))
+            Ok(Some(selected))
         }
         Some(1) => Ok(None),
         _ => {
@@ -417,11 +418,17 @@ pub fn report() -> String {
         }
     ));
     text.push_str(&format!(
-        "Iconos de carpeta (.folder.svg, .folder.png o .folder.ico): {}\n",
-        if settings.folder_icons_enabled {
+        "Menú contextual para icono de carpeta (.folder.svg/.png/.ico): {}\n\
+         Diálogo de confirmación: {}\n",
+        if settings.folder_context_menu_enabled {
             "habilitado"
         } else {
             "deshabilitado"
+        },
+        if settings.folder_context_menu_confirm {
+            "sí"
+        } else {
+            "no"
         }
     ));
     match config_path() {
@@ -484,25 +491,42 @@ mod tests {
         settings.set_enabled(Format::Cb7, false);
         settings.large_files_enabled = false;
         settings.large_files_confirm = false;
-        settings.folder_icons_enabled = false;
+        settings.folder_context_menu_enabled = false;
+        settings.folder_context_menu_confirm = false;
         let parsed = Settings::parse(&settings.to_config());
         assert_eq!(parsed, settings);
     }
 
     #[test]
-    fn parses_folder_icons_option_defaults_to_enabled() {
-        assert!(Settings::default().folder_icons_enabled);
-        assert!(Settings::parse("zip=true\n").folder_icons_enabled);
+    fn parses_folder_context_menu_options_and_migrates_old_key() {
+        let defaults = Settings::default();
+        assert!(defaults.folder_context_menu_enabled);
+        assert!(defaults.folder_context_menu_confirm);
+
         for value in ["false", "0", "no", "off"] {
-            let settings = Settings::parse(&format!("folder_icons_enabled={value}\n"));
-            assert!(!settings.folder_icons_enabled, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_enabled={value}\n"));
+            assert!(!settings.folder_context_menu_enabled, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_confirm={value}\n"));
+            assert!(!settings.folder_context_menu_confirm, "valor: {value}");
         }
         for value in ["true", "1", "yes", "on"] {
-            let settings = Settings::parse(&format!("folder_icons_enabled={value}\n"));
-            assert!(settings.folder_icons_enabled, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_enabled={value}\n"));
+            assert!(settings.folder_context_menu_enabled, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_confirm={value}\n"));
+            assert!(settings.folder_context_menu_confirm, "valor: {value}");
         }
-        let report = report();
-        assert!(report.contains("Iconos de carpeta"));
+
+        let legacy = Settings::parse("folder_icons_enabled=false\n");
+        assert!(!legacy.folder_context_menu_enabled);
+        let preferred = Settings::parse(
+            "folder_icons_enabled=false\nfolder_context_menu_enabled=true\n",
+        );
+        assert!(preferred.folder_context_menu_enabled);
+        assert!(report().contains("Menú contextual"));
     }
 
     #[test]

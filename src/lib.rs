@@ -7,6 +7,7 @@ pub mod archive;
 pub mod cache;
 pub mod cli;
 pub mod config;
+pub mod context_menu;
 pub mod dolphin;
 pub mod error;
 pub mod folder;

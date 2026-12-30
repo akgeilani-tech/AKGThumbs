@@ -15,6 +15,7 @@ rm -f "$PREFIX/share/doc/akgthumbs/LICENSE-APACHE"
 
 # Tipo MIME de usuario usado solo como etiqueta en Vistas previas.
 rm -f "$PREFIX/share/mime/packages/akgthumbs.xml"
+rm -f "$PREFIX/share/kio/servicemenus/akgthumbs-folder-icon.desktop"
 
 # Restos de nombres anteriores.
 rm -f "$PREFIX/bin/AKGThumbs-Linux"

@@ -419,12 +419,6 @@ pub fn apply(directory: &Path) -> Result<Outcome> {
     }
 }
 
-/// Variante silenciosa para la ruta del thumbnailer: un fallo al escribir
-/// `.directory` nunca debe afectar a la miniatura.
-pub fn apply_best_effort(directory: &Path) {
-    let _ = apply(directory);
-}
-
 /// Directorios a procesar: el indicado y, si `recursive`, sus subdirectorios
 /// en orden determinista sin seguir enlaces simbólicos.
 pub fn directories(input: &Path, recursive: bool) -> Vec<PathBuf> {

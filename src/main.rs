@@ -2,6 +2,7 @@ use akgthumbs::archive;
 use akgthumbs::cache;
 use akgthumbs::cli::{self, Command};
 use akgthumbs::config;
+use akgthumbs::context_menu;
 use akgthumbs::dolphin;
 use akgthumbs::folder;
 use akgthumbs::select;
@@ -48,13 +49,6 @@ fn run() -> Result<()> {
             size,
         } => {
             let settings = settings::Settings::load();
-            if settings.folder_icons_enabled {
-                if let Some(parent) = input.parent() {
-                    if !parent.as_os_str().is_empty() {
-                        folder::apply_best_effort(parent);
-                    }
-                }
-            }
             if !settings.allows_path(&input) {
                 return Ok(());
             }
@@ -136,7 +130,6 @@ fn run() -> Result<()> {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
             warn_force(force);
             if input.is_dir() {
-                apply_folder_icon_if_enabled(&input);
                 warm_directory(&input, size, force)
             } else {
                 let elapsed = warm_one(&input, size, force)?;
@@ -161,38 +154,52 @@ fn run() -> Result<()> {
             let size = size.clamp(config::MIN_SIZE, config::MAX_SIZE);
             warn_force(force);
             if input.is_dir() {
-                apply_folder_icon_if_enabled(&input);
                 cache_directory(&input, size, force)
             } else {
                 cache_one(&input, size, force)
             }
         }
-        Command::FolderIcons { input, recursive } => folder_icons_command(&input, recursive),
+        Command::FolderIcons {
+            input,
+            recursive,
+            confirm,
+        } => folder_icons_command(&input, recursive, confirm),
+        Command::SyncContextMenu => {
+            context_menu::sync_from_settings()?;
+            Ok(())
+        }
     }
 }
 
-/// Aplica el icono de carpeta en `--warm`/`--cache` sobre directorios solo si
-/// el ajuste está activo; es una línea informativa, no un error fatal.
-fn apply_folder_icon_if_enabled(directory: &Path) {
-    if !settings::Settings::load().folder_icons_enabled {
-        return;
-    }
-    match folder::apply(directory) {
-        Ok(outcome) => println!("icono de carpeta: {}", outcome.describe()),
-        Err(error) => println!("icono de carpeta: error: {error}"),
-    }
-}
-
-/// `--folder-icons <directorio> [--recursive]`: aplicación explícita,
-/// independiente del ajuste automático.
-fn folder_icons_command(input: &Path, recursive: bool) -> Result<()> {
+/// `--folder-icons <directorio> [--recursive]`: aplicación explícita.
+/// Con `--confirm` (acción del menú contextual) consulta el ajuste y pide
+/// confirmación antes de modificar `.directory`.
+fn folder_icons_command(input: &Path, recursive: bool, confirm: bool) -> Result<()> {
     if !input.is_dir() {
         return Err(Error::Archive(format!(
             "no es un directorio: {}",
             input.display()
         )));
     }
+    let menu_settings = if confirm {
+        let settings = settings::Settings::load();
+        if !settings.folder_context_menu_enabled {
+            return Ok(());
+        }
+        Some(settings)
+    } else {
+        None
+    };
     for directory in folder::directories(input, recursive) {
+        if let Some(settings) = &menu_settings {
+            if settings.folder_context_menu_confirm {
+                if let Some(icon) = folder::detect_icon(&directory) {
+                    if !context_menu::confirm(&directory, icon)? {
+                        continue;
+                    }
+                }
+            }
+        }
         match folder::apply(&directory) {
             Ok(outcome) => println!("{}: {}", directory.display(), outcome.describe()),
             Err(error) => println!("{}: error: {error}", directory.display()),

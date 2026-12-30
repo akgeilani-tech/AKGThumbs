@@ -154,5 +154,6 @@ fi
 # AKGThumbs conservando las demás casillas; si la lista no existe, no hace
 # falta crearla porque Dolphin habilita todos los thumbnailers por defecto.
 "$BIN_PATH" --enable-dolphin || true
+env XDG_DATA_HOME="$PREFIX/share" "$BIN_PATH" --sync-context-menu || true
 
 printf '\nReinicia Dolphin para que KIO recargue los thumbnailers.\n'

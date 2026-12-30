@@ -38,6 +38,7 @@ struct Env {
     config: PathBuf,
     cache: PathBuf,
     runtime: PathBuf,
+    data: PathBuf,
     bin: PathBuf,
 }
 
@@ -48,8 +49,9 @@ impl Env {
         let config = root.join("config");
         let cache = root.join("cache");
         let runtime = root.join("run");
+        let data = root.join("data");
         let bin = root.join("bin");
-        for directory in [&home, &config, &cache, &runtime, &bin] {
+        for directory in [&home, &config, &cache, &runtime, &data, &bin] {
             fs::create_dir_all(directory).unwrap();
         }
         Self {
@@ -58,6 +60,7 @@ impl Env {
             config,
             cache,
             runtime,
+            data,
             bin,
         }
     }
@@ -70,6 +73,7 @@ impl Env {
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_CACHE_HOME", &self.cache)
             .env("XDG_RUNTIME_DIR", &self.runtime)
+            .env("XDG_DATA_HOME", &self.data)
             .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()));
         command
     }
@@ -91,10 +95,50 @@ impl Env {
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("config"), text).unwrap();
     }
+
+    fn menu_path(&self) -> PathBuf {
+        self.data
+            .join("kio")
+            .join("servicemenus")
+            .join("akgthumbs-folder-icon.desktop")
+    }
+
+    fn fake_kdialog(&self, mode: &str, log: &Path) {
+        let script = format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "{log}"
+for arg in "$@"; do
+  if [ "$arg" = "--passivepopup" ]; then exit 0; fi
+done
+mode="$(cat "{mode_file}")"
+if [ "$mode" = "checklist" ]; then
+  printf 'zip\n'
+  exit 0
+fi
+exit "$mode"
+"#,
+            log = log.display(),
+            mode_file = self.root.join("kdialog.mode").display()
+        );
+        let tool = self.bin.join("kdialog");
+        fs::write(&tool, script).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(self.root.join("kdialog.mode"), mode).unwrap();
+    }
+
+    fn fake_kbuildsycoca(&self, log: &Path) {
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\nexit 0\n",
+            log.display()
+        );
+        let tool = self.bin.join("kbuildsycoca6");
+        fs::write(&tool, script).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 #[test]
-fn thumbnail_hook_applies_folder_icon_and_respects_setting() {
+fn thumbnail_path_no_longer_applies_folder_icon() {
     let env = Env::new("thumb");
     let folder = env.root.join("carpeta");
     fs::create_dir_all(&folder).unwrap();
@@ -105,21 +149,10 @@ fn thumbnail_hook_applies_folder_icon_and_respects_setting() {
 
     env.run(&[&archive, &output_png, Path::new("64")]);
     assert!(output_png.is_file());
-    let directory_file = folder.join(".directory");
-    let text = fs::read_to_string(&directory_file).unwrap();
-    assert!(text.contains("Icon=./.folder.png"), "contenido: {text}");
-
-    // Con la opción desactivada no se toca .directory, pero la miniatura sigue.
-    let disabled = env.root.join("desactivada");
-    fs::create_dir_all(&disabled).unwrap();
-    fs::write(disabled.join(".folder.svg"), b"svg").unwrap();
-    let archive2 = disabled.join("comic2.cbz");
-    write_test_zip(&archive2);
-    let output_png2 = env.root.join("salida2.png");
-    env.write_config("folder_icons_enabled=false\n");
-    env.run(&[&archive2, &output_png2, Path::new("64")]);
-    assert!(output_png2.is_file());
-    assert!(!disabled.join(".directory").exists());
+    assert!(
+        !folder.join(".directory").exists(),
+        "la ruta del thumbnailer no debe escribir .directory"
+    );
 
     fs::remove_dir_all(&env.root).unwrap();
 }
@@ -171,61 +204,138 @@ fn folder_icons_cli_priority_preserves_settings_and_recursive() {
 }
 
 #[test]
-fn warm_and_cache_directories_apply_folder_icon_only_if_enabled() {
+fn warm_and_cache_do_not_apply_folder_icon() {
     let env = Env::new("warm-cache");
     let folder = env.root.join("carpeta");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(".folder.ico"), b"ico").unwrap();
 
     env.run(&[Path::new("--cache"), &folder]);
-    let text = fs::read_to_string(folder.join(".directory")).unwrap();
-    assert!(text.contains("Icon=./.folder.ico"), "contenido: {text}");
+    assert!(
+        !folder.join(".directory").exists(),
+        "--cache no debe escribir .directory"
+    );
 
     let other = env.root.join("otra");
     fs::create_dir_all(&other).unwrap();
     fs::write(other.join(".folder.svg"), b"svg").unwrap();
-    env.write_config("folder_icons_enabled=false\n");
     env.run(&[Path::new("--warm"), &other]);
-    assert!(!other.join(".directory").exists());
+    assert!(
+        !other.join(".directory").exists(),
+        "--warm no debe escribir .directory"
+    );
 
     fs::remove_dir_all(&env.root).unwrap();
 }
 
 #[test]
-fn kdialog_fallback_saves_folder_icons_and_shows_help() {
-    let env = Env::new("kdialog");
-    env.write_config("large_enabled=false\nlarge_confirm=false\n");
-    let log = env.root.join("kdialog.log");
-    let script = format!(
-        r#"#!/bin/sh
-printf '%s\n' "$*" >> "{}"
-for arg in "$@"; do
-  if [ "$arg" = "--passivepopup" ]; then exit 0; fi
-done
-printf 'zip\n'
-printf 'folder_icons_enabled\n'
-exit 0
-"#,
-        log.display()
+fn sync_context_menu_installs_and_removes_user_service_menu() {
+    let env = Env::new("menu");
+    let log = env.root.join("kbuildsycoca.log");
+    env.fake_kbuildsycoca(&log);
+    let menu = env.menu_path();
+
+    env.run(&[Path::new("--sync-context-menu")]);
+    assert!(menu.is_file(), "debe crearse {}", menu.display());
+    let text = fs::read_to_string(&menu).unwrap();
+    assert!(text.contains("MimeType=inode/directory;"), "menú: {text}");
+    assert!(text.contains("X-KDE-MaxNumberOfUrls=1"), "menú: {text}");
+    assert!(text.contains("Name=Aplicar icono .folder"), "menú: {text}");
+    assert!(
+        text.contains("--folder-icons --confirm %f"),
+        "menú: {text}"
     );
-    let tool = env.bin.join("kdialog");
-    fs::write(&tool, script).unwrap();
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(fs::read_to_string(&log).unwrap().contains("--noincremental"));
+
+    env.write_config("folder_context_menu_enabled=false\n");
+    env.run(&[Path::new("--sync-context-menu")]);
+    assert!(!menu.exists(), "el menú debe retirarse al desactivarlo");
+
+    env.write_config("folder_context_menu_enabled=true\n");
+    env.run(&[Path::new("--sync-context-menu")]);
+    assert!(menu.is_file(), "el menú debe volver al activarlo");
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn folder_icons_confirm_uses_kdialog_and_setting() {
+    let env = Env::new("confirm");
+    let folder = env.root.join("carpeta");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(".folder.svg"), b"svg").unwrap();
+    env.write_config("folder_context_menu_confirm=true\n");
+    let log = env.root.join("kdialog.log");
+    env.fake_kdialog("0", &log);
+
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &folder,
+    ]);
+    let text = fs::read_to_string(folder.join(".directory")).unwrap();
+    assert!(text.contains("Icon=./.folder.svg"), "contenido: {text}");
+    let args = fs::read_to_string(&log).unwrap();
+    assert!(args.contains("--yesno"), "args: {args}");
+    assert!(args.contains(".folder.svg"), "args: {args}");
+
+    // Respuesta negativa: no escribe .directory.
+    let denied = env.root.join("denegada");
+    fs::create_dir_all(&denied).unwrap();
+    fs::write(denied.join(".folder.png"), b"png").unwrap();
+    env.fake_kdialog("1", &log);
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &denied,
+    ]);
+    assert!(!denied.join(".directory").exists());
+
+    // Menú desactivado: --confirm no hace nada aunque haya .folder.*.
+    let disabled = env.root.join("desactivada");
+    fs::create_dir_all(&disabled).unwrap();
+    fs::write(disabled.join(".folder.ico"), b"ico").unwrap();
+    env.write_config("folder_context_menu_enabled=false\nfolder_context_menu_confirm=true\n");
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &disabled,
+    ]);
+    assert!(!disabled.join(".directory").exists());
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn kdialog_fallback_preserves_folder_menu_settings() {
+    let env = Env::new("kdialog");
+    env.write_config(
+        "large_enabled=false\n\
+         large_confirm=false\n\
+         folder_context_menu_enabled=false\n\
+         folder_context_menu_confirm=false\n",
+    );
+    let log = env.root.join("kdialog.log");
+    env.fake_kdialog("checklist", &log);
 
     env.run(&[Path::new("--settings")]);
     let config = fs::read_to_string(env.config.join("akgthumbs").join("config")).unwrap();
     assert!(config.contains("zip=true"), "config: {config}");
     assert!(config.contains("rar=false"), "config: {config}");
-    assert!(
-        config.contains("folder_icons_enabled=true"),
-        "config: {config}"
-    );
     assert!(config.contains("large_enabled=false"), "config: {config}");
     assert!(config.contains("large_confirm=false"), "config: {config}");
+    assert!(
+        config.contains("folder_context_menu_enabled=false"),
+        "config: {config}"
+    );
+    assert!(
+        config.contains("folder_context_menu_confirm=false"),
+        "config: {config}"
+    );
 
     let args = fs::read_to_string(&log).unwrap();
-    assert!(args.contains(".folder.svg"), "args: {args}");
-    assert!(args.contains("Iconos de carpeta"), "args: {args}");
+    assert!(!args.contains(".folder.svg"), "args: {args}");
+    assert!(!args.contains("folder_context_menu"), "args: {args}");
 
     fs::remove_dir_all(&env.root).unwrap();
 }

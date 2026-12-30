@@ -208,34 +208,37 @@ dependencias y licencias está en `THIRD-PARTY.md`, también accesible desde
 «Acerca de». Las miniaturas ya cacheadas por KIO pueden seguir viéndose hasta
 que caduquen; el cambio afecta a las nuevas.
 
-Dentro del grupo **Tipos de archivo** hay además la casilla **Usar icono de
-carpeta (.folder.svg, .png o .ico)** y un botón **?** con la ayuda. La opción se
-guarda como `folder_icons_enabled` (activada por defecto).
+En **Opciones especiales** también está **Habilitar cambio de icono de carpeta
+en el menú contextual** (`folder_context_menu_enabled`, activada por defecto) y,
+como opción dependiente, **Mostrar diálogo de confirmación**
+(`folder_context_menu_confirm`, activada por defecto). La primera instala o
+retira la acción «Aplicar icono .folder» del menú contextual de Dolphin; la
+segunda pregunta antes de modificar `.directory`. El botón **?** junto a la
+casilla explica su uso.
 
 ### Iconos de carpeta
 
 Para dar a una carpeta un icono propio, coloca dentro de ella un archivo oculto
 llamado `.folder.svg`, `.folder.png` o `.folder.ico`. Si hay varios, se usa
-`.folder.svg`, después `.folder.png` y finalmente `.folder.ico`. AKGThumbs
-escribe o actualiza el archivo oculto `.directory` de la carpeta con
+`.folder.svg`, después `.folder.png` y finalmente `.folder.ico`.
+
+Con la opción del menú contextual activada, en Dolphin haz clic derecho sobre la
+carpeta y elige **«Aplicar icono .folder»**. AKGThumbs escribe o actualiza el
+archivo oculto `.directory` de esa carpeta (solo la seleccionada) con
 `[Desktop Entry] Icon=./.folder.<ext>`, conservando `[Dolphin]` y el resto de
-claves. KIO/Dolphin lee ese archivo para el icono de la carpeta.
+claves. Si no existe ningún `.folder.*` no se toca `.directory` ni se borra un
+icono existente. La escritura es atómica, se protege con un bloqueo por
+directorio y no se ejecuta ningún proceso en segundo plano ni escaneo.
 
-La aplicación es automática en tres casos, siempre que la casilla esté activa:
+También funciona por terminal con `AKGThumbs --folder-icons <carpeta>` o
+`--recursive` para subcarpetas; el menú contextual solo actúa sobre la carpeta
+seleccionada. Si desmarcas la casilla del menú, la acción se retira de Dolphin.
 
-- al generar la miniatura de cualquier archivo de esa carpeta (ruta normal de
-  KIO), por ejemplo un ZIP o un CBZ;
-- en `--warm <carpeta>` y `--cache <carpeta>`;
-- con el comando explícito `AKGThumbs --folder-icons <carpeta> [--recursive]`,
-  que funciona aunque la casilla esté desactivada y no sigue enlaces
-  simbólicos de directorios.
-
-Si no existe ningún `.folder.*` no se toca `.directory` ni se borra un icono
-existente. La escritura es atómica y se protege con un bloqueo por directorio.
 Pulsa **F5** en Dolphin (o reinícialo) para ver el cambio; si editas el contenido
 de un icono con el mismo nombre puede hacer falta reiniciar Dolphin por su caché
-de pixmaps. En carpetas sin archivos compatibles o con las vistas previas
-desactivadas, usa `--folder-icons`.
+de pixmaps. Si Dolphin tiene activada la vista previa de carpetas, KIO puede
+dibujar una miniatura con el contenido sobre el icono; desactívala si quieres ver
+solo el icono personalizado.
 
 ### Cuando Dolphin no llega a tiempo
 
@@ -338,11 +341,12 @@ Exec=/usr/bin/AKGThumbs %i %o %s
   100 MB o más) o `--warm` seguido de F5.
 - **EPUB**: se trata como ZIP y se elige la primera imagen; no se parsea el
   `container.xml`/OPF todavía.
-- **Iconos de carpeta**: no hay proceso residente; el icono se aplica al pasar
-  el thumbnailer por la carpeta, con `--warm`/`--cache` o con `--folder-icons`.
-  No se borra automáticamente el `Icon=` de `.directory` al quitar `.folder.*`.
-  En sistemas sin el plugin de imagen ICO/SVG de Qt el formato correspondiente
-  puede no renderizarse en Dolphin.
+- **Iconos de carpeta**: no hay proceso residente ni aplicación automática; se
+  aplican desde el menú contextual de Dolphin o con `--folder-icons`. No se borra
+  automáticamente el `Icon=` de `.directory` al quitar `.folder.*`. En sistemas
+  sin el plugin de imagen ICO/SVG de Qt el formato correspondiente puede no
+  renderizarse en Dolphin. El menú de servicios se gestiona en
+  `~/.local/share/kio/servicemenus/akgthumbs-folder-icon.desktop`.
 - No hay plugin KIO nativo: se usa el estándar `.thumbnailer`, disponible en
   KIO ≥ 6.6. Un plugin C++/FFI queda como optimización futura.
 
@@ -357,6 +361,7 @@ src/
 │   ├── cache.rs         precálculo en la caché de KIO (7z sólidos grandes)
 │   ├── config.rs        límites y extensiones
 │   ├── error.rs
+│   ├── context_menu.rs  menú contextual de Dolphin y confirmación
 │   ├── folder.rs        iconos de carpeta .folder.svg/.png/.ico y .directory
 │   ├── select.rs        filtros, cover y orden natural
 │   ├── settings.rs      tipos habilitados, config y ventana de ajustes

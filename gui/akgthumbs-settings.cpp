@@ -69,13 +69,15 @@ QHash<QString, bool> readSettings()
     }
     values.insert(QStringLiteral("large_enabled"), true);
     values.insert(QStringLiteral("large_confirm"), true);
-    values.insert(QStringLiteral("folder_icons_enabled"), true);
+    values.insert(QStringLiteral("folder_context_menu_enabled"), true);
+    values.insert(QStringLiteral("folder_context_menu_confirm"), true);
 
     QFile file(configPath());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return values;
     }
 
+    bool hasFolderMenuKey = false;
     QTextStream in(&file);
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
@@ -91,6 +93,8 @@ QHash<QString, bool> readSettings()
 
         bool known = key == QLatin1String("large_enabled")
             || key == QLatin1String("large_confirm")
+            || key == QLatin1String("folder_context_menu_enabled")
+            || key == QLatin1String("folder_context_menu_confirm")
             || key == QLatin1String("folder_icons_enabled");
         if (!known) {
             for (const Format &format : kFormats) {
@@ -104,12 +108,26 @@ QHash<QString, bool> readSettings()
             continue;
         }
 
+        bool parsed;
         if (value == QLatin1String("true") || value == QLatin1String("1")
             || value == QLatin1String("yes") || value == QLatin1String("on")) {
-            values[key] = true;
+            parsed = true;
         } else if (value == QLatin1String("false") || value == QLatin1String("0")
                    || value == QLatin1String("no") || value == QLatin1String("off")) {
-            values[key] = false;
+            parsed = false;
+        } else {
+            continue;
+        }
+
+        if (key == QLatin1String("folder_icons_enabled")) {
+            if (!hasFolderMenuKey) {
+                values[QStringLiteral("folder_context_menu_enabled")] = parsed;
+            }
+        } else {
+            if (key == QLatin1String("folder_context_menu_enabled")) {
+                hasFolderMenuKey = true;
+            }
+            values[key] = parsed;
         }
     }
     return values;
@@ -140,9 +158,12 @@ bool writeSettings(const QHash<QString, bool> &values)
     out << "# Mostrar diálogo de confirmación antes de generarlas en segundo plano.\n";
     out << "large_confirm="
         << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
-    out << "\n# Usar .folder.svg, .folder.png o .folder.ico como icono de la carpeta.\n";
-    out << "folder_icons_enabled="
-        << (values.value(QStringLiteral("folder_icons_enabled"), true) ? "true" : "false") << '\n';
+    out << "\n# Habilitar cambio de icono de carpeta en el menú contextual de Dolphin.\n";
+    out << "folder_context_menu_enabled="
+        << (values.value(QStringLiteral("folder_context_menu_enabled"), true) ? "true" : "false") << '\n';
+    out << "# Mostrar diálogo de confirmación antes de aplicar el icono desde el menú.\n";
+    out << "folder_context_menu_confirm="
+        << (values.value(QStringLiteral("folder_context_menu_confirm"), true) ? "true" : "false") << '\n';
     return file.commit();
 }
 
@@ -274,8 +295,10 @@ int main(int argc, char **argv)
             << (values.value(QStringLiteral("large_enabled"), true) ? "true" : "false") << '\n';
         out << "large_confirm="
             << (values.value(QStringLiteral("large_confirm"), true) ? "true" : "false") << '\n';
-        out << "folder_icons_enabled="
-            << (values.value(QStringLiteral("folder_icons_enabled"), true) ? "true" : "false") << '\n';
+        out << "folder_context_menu_enabled="
+            << (values.value(QStringLiteral("folder_context_menu_enabled"), true) ? "true" : "false") << '\n';
+        out << "folder_context_menu_confirm="
+            << (values.value(QStringLiteral("folder_context_menu_confirm"), true) ? "true" : "false") << '\n';
         return 0;
     }
 
@@ -299,35 +322,6 @@ int main(int argc, char **argv)
         boxes.insert(id, box);
     }
 
-    auto *folderRow = new QHBoxLayout;
-    auto *folderIcons = new QCheckBox(
-        QStringLiteral("Usar icono de carpeta (.folder.svg, .png o .ico)"), group);
-    folderIcons->setChecked(current.value(QStringLiteral("folder_icons_enabled"), true));
-    folderRow->addWidget(folderIcons);
-    folderRow->addStretch();
-    auto *folderHelp = new QToolButton(group);
-    folderHelp->setText(QStringLiteral("?"));
-    folderHelp->setToolTip(QStringLiteral("¿Cómo colocar el icono de la carpeta?"));
-    folderHelp->setAccessibleName(QStringLiteral("Ayuda sobre iconos de carpeta"));
-    folderHelp->setAutoRaise(true);
-    folderHelp->setFixedSize(22, 22);
-    folderRow->addWidget(folderHelp);
-    groupLayout->addLayout(folderRow);
-    QObject::connect(folderHelp, &QToolButton::clicked, &dialog, [&dialog] {
-        QMessageBox::information(
-            &dialog,
-            QStringLiteral("Iconos de carpeta"),
-            QStringLiteral(
-                "Para poner un icono propio a una carpeta, guarda dentro de ella un archivo "
-                "oculto llamado .folder.svg, .folder.png o .folder.ico.\n\n"
-                "Si hay varios, se usa .folder.svg, después .folder.png y finalmente .folder.ico.\n\n"
-                "AKGThumbs crea o actualiza el archivo oculto .directory de la carpeta con "
-                "Icon=./.folder.svg (o el formato elegido) y conserva el resto de ajustes. "
-                "Se aplica al generar miniaturas de archivos de la carpeta, con "
-                "AKGThumbs --warm <carpeta>, AKGThumbs --cache <carpeta> o "
-                "AKGThumbs --folder-icons <carpeta>.\n\n"
-                "Pulsa F5 en Dolphin (o reinícialo) para ver el cambio."));
-    });
     layout->addWidget(group);
 
     auto *largeGroup = new QGroupBox(QStringLiteral("Opciones especiales"), &dialog);
@@ -342,9 +336,54 @@ int main(int argc, char **argv)
         largeGroup);
     largeConfirm->setChecked(current.value(QStringLiteral("large_confirm"), true));
     largeConfirm->setEnabled(largeEnabled->isChecked());
-    largeLayout->addWidget(largeConfirm);
+    auto *largeConfirmRow = new QHBoxLayout;
+    largeConfirmRow->setContentsMargins(24, 0, 0, 0);
+    largeConfirmRow->addWidget(largeConfirm);
+    largeLayout->addLayout(largeConfirmRow);
     QObject::connect(largeEnabled, &QCheckBox::toggled,
                      largeConfirm, &QWidget::setEnabled);
+
+    auto *folderRow = new QHBoxLayout;
+    auto *folderIcons = new QCheckBox(
+        QStringLiteral("Habilitar cambio de icono de carpeta en el menú contextual"),
+        largeGroup);
+    folderIcons->setChecked(current.value(QStringLiteral("folder_context_menu_enabled"), true));
+    folderRow->addWidget(folderIcons);
+    folderRow->addStretch();
+    auto *folderHelp = new QToolButton(largeGroup);
+    folderHelp->setText(QStringLiteral("?"));
+    folderHelp->setToolTip(QStringLiteral("¿Cómo usar el icono de carpeta en el menú contextual?"));
+    folderHelp->setAccessibleName(QStringLiteral("Ayuda sobre iconos de carpeta"));
+    folderHelp->setAutoRaise(true);
+    folderHelp->setFixedSize(22, 22);
+    folderRow->addWidget(folderHelp);
+    largeLayout->addLayout(folderRow);
+    QObject::connect(folderHelp, &QToolButton::clicked, &dialog, [&dialog] {
+        QMessageBox::information(
+            &dialog,
+            QStringLiteral("Iconos de carpeta"),
+            QStringLiteral(
+                "Para aplicar un icono propio a una carpeta, guarda dentro de ella un archivo "
+                "oculto llamado .folder.svg, .folder.png o .folder.ico.\n\n"
+                "Si hay varios, se usa .folder.svg, después .folder.png y finalmente .folder.ico.\n\n"
+                "Después haz clic derecho sobre la carpeta en Dolphin y elige «Aplicar icono "
+                ".folder». AKGThumbs creará o actualizará el archivo oculto .directory de la "
+                "carpeta con Icon=./.folder.svg (o el formato elegido) y conservará el resto "
+                "de ajustes.\n\n"
+                "Pulsa F5 en Dolphin (o reinícialo) para ver el cambio."));
+    });
+
+    auto *folderConfirm = new QCheckBox(
+        QStringLiteral("Mostrar diálogo de confirmación"),
+        largeGroup);
+    folderConfirm->setChecked(current.value(QStringLiteral("folder_context_menu_confirm"), true));
+    folderConfirm->setEnabled(folderIcons->isChecked());
+    auto *folderConfirmRow = new QHBoxLayout;
+    folderConfirmRow->setContentsMargins(24, 0, 0, 0);
+    folderConfirmRow->addWidget(folderConfirm);
+    largeLayout->addLayout(folderConfirmRow);
+    QObject::connect(folderIcons, &QCheckBox::toggled,
+                     folderConfirm, &QWidget::setEnabled);
     layout->addWidget(largeGroup);
 
     auto *bottom = new QHBoxLayout;
@@ -376,7 +415,8 @@ int main(int argc, char **argv)
         }
         values.insert(QStringLiteral("large_enabled"), largeEnabled->isChecked());
         values.insert(QStringLiteral("large_confirm"), largeConfirm->isChecked());
-        values.insert(QStringLiteral("folder_icons_enabled"), folderIcons->isChecked());
+        values.insert(QStringLiteral("folder_context_menu_enabled"), folderIcons->isChecked());
+        values.insert(QStringLiteral("folder_context_menu_confirm"), folderConfirm->isChecked());
         if (!writeSettings(values)) {
             QMessageBox::critical(&dialog, QStringLiteral("AKGThumbs"),
                                   QStringLiteral("No se pudo guardar la configuración."));
