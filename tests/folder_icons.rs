@@ -245,7 +245,15 @@ fn sync_context_menu_installs_and_removes_user_service_menu() {
         text.contains("--folder-icons --confirm %f"),
         "menú: {text}"
     );
+    let mode = fs::metadata(&menu).unwrap().permissions().mode();
+    assert!(mode & 0o111 != 0, "el menú debe ser ejecutable: {mode:o}");
     assert!(fs::read_to_string(&log).unwrap().contains("--noincremental"));
+
+    // Si el archivo existente perdió el bit de ejecución, se repara.
+    fs::set_permissions(&menu, fs::Permissions::from_mode(0o644)).unwrap();
+    env.run(&[Path::new("--sync-context-menu")]);
+    let mode = fs::metadata(&menu).unwrap().permissions().mode();
+    assert!(mode & 0o111 != 0, "debe restaurarse el bit +x: {mode:o}");
 
     env.write_config("folder_context_menu_enabled=false\n");
     env.run(&[Path::new("--sync-context-menu")]);

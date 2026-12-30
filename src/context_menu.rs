@@ -8,6 +8,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -96,6 +97,15 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
             return Err(Error::Io(error));
         }
         drop(file);
+        // KIO solo autoriza los menús de servicios de usuario si el .desktop
+        // tiene el bit de ejecución; sin él Dolphin muestra «No dispone de
+        // autorización para ejecutar este archivo».
+        if let Err(error) =
+            fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))
+        {
+            let _ = fs::remove_file(&temporary);
+            return Err(Error::Io(error));
+        }
         if let Err(error) = fs::rename(&temporary, path) {
             let _ = fs::remove_file(&temporary);
             return Err(Error::Io(error));
@@ -125,7 +135,15 @@ pub fn sync(enabled: bool) -> Result<bool> {
         let executable = std::env::current_exe()?;
         let content = menu_template(&executable);
         if fs::read_to_string(&path).ok().as_deref() == Some(content.as_str()) {
-            return Ok(false);
+            let executable_bit = fs::metadata(&path)
+                .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
+                .unwrap_or(false);
+            if executable_bit {
+                return Ok(false);
+            }
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+            refresh_services();
+            return Ok(true);
         }
         write_atomic(&path, content.as_bytes())?;
         refresh_services();
