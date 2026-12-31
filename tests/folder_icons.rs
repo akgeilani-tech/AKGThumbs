@@ -108,7 +108,7 @@ impl Env {
             r#"#!/bin/sh
 printf '%s\n' "$*" >> "{log}"
 for arg in "$@"; do
-  if [ "$arg" = "--passivepopup" ]; then exit 0; fi
+  if [ "$arg" = "--passivepopup" ] || [ "$arg" = "--error" ]; then exit 0; fi
 done
 mode="$(cat "{mode_file}")"
 if [ "$mode" = "checklist" ]; then
@@ -262,6 +262,111 @@ fn sync_context_menu_installs_and_removes_user_service_menu() {
     env.write_config("folder_context_menu_enabled=true\n");
     env.run(&[Path::new("--sync-context-menu")]);
     assert!(menu.is_file(), "el menú debe volver al activarlo");
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn sync_context_menu_refuses_symlink_and_directory() {
+    let env = Env::new("menu-nonregular");
+    let menu = env.menu_path();
+    fs::create_dir_all(menu.parent().unwrap()).unwrap();
+    let target = env.root.join("objetivo.txt");
+    fs::write(&target, "no tocar\n").unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
+    std::os::unix::fs::symlink(&target, &menu).unwrap();
+
+    let output = env
+        .command(&[Path::new("--sync-context-menu")])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(fs::symlink_metadata(&menu).unwrap().file_type().is_symlink());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "no tocar\n");
+    let mode = fs::metadata(&target).unwrap().permissions().mode();
+    assert_eq!(mode & 0o111, 0, "no debe cambiar permisos del destino: {mode:o}");
+
+    fs::remove_file(&menu).unwrap();
+    fs::create_dir(&menu).unwrap();
+    let output = env
+        .command(&[Path::new("--sync-context-menu")])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(fs::symlink_metadata(&menu).unwrap().is_dir());
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn folder_icons_confirm_setting_false_does_not_invoke_dialog() {
+    let env = Env::new("confirm-off");
+    let folder = env.root.join("carpeta");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(".folder.svg"), b"svg").unwrap();
+    env.write_config(
+        "folder_context_menu_enabled=true\nfolder_context_menu_confirm=false\n",
+    );
+    let log = env.root.join("kdialog.log");
+    env.fake_kdialog("0", &log);
+
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &folder,
+    ]);
+    let text = fs::read_to_string(folder.join(".directory")).unwrap();
+    assert!(text.contains("Icon=./.folder.svg"), "contenido: {text}");
+    assert!(!log.exists(), "no debe abrirse diálogo de confirmación");
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn folder_icons_confirm_without_icon_does_not_ask() {
+    let env = Env::new("confirm-none");
+    let folder = env.root.join("carpeta");
+    fs::create_dir_all(&folder).unwrap();
+    env.write_config("folder_context_menu_confirm=true\n");
+    let log = env.root.join("kdialog.log");
+    env.fake_kdialog("0", &log);
+
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &folder,
+    ]);
+    assert!(!folder.join(".directory").exists());
+    assert!(!log.exists(), "no debe preguntar si no hay .folder.*");
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
+fn folder_icons_confirm_kdialog_error_is_reported() {
+    let env = Env::new("confirm-error");
+    let folder = env.root.join("carpeta");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(".folder.svg"), b"svg").unwrap();
+    env.write_config("folder_context_menu_confirm=true\n");
+    let log = env.root.join("kdialog.log");
+    env.fake_kdialog("2", &log);
+
+    let output = env
+        .command(&[
+            Path::new("--folder-icons"),
+            Path::new("--confirm"),
+            &folder,
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("kdialog falló con código 2"),
+        "stderr: {stderr}"
+    );
+    assert!(!folder.join(".directory").exists());
 
     fs::remove_dir_all(&env.root).unwrap();
 }

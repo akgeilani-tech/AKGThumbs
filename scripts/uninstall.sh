@@ -15,14 +15,13 @@ rm -f "$PREFIX/share/doc/akgthumbs/LICENSE-APACHE"
 
 # Tipo MIME de usuario usado solo como etiqueta en Vistas previas.
 rm -f "$PREFIX/share/mime/packages/akgthumbs.xml"
-rm -f "$PREFIX/share/kio/servicemenus/akgthumbs-folder-icon.desktop"
 
-# Restos de nombres anteriores.
-rm -f "$PREFIX/bin/AKGThumbs-Linux"
-rm -f "$PREFIX/share/thumbnailers/AKGThumbs-Linux.thumbnailer"
-rm -f "$PREFIX/bin/darkthumbs-linux"
-rm -f "$PREFIX/share/thumbnailers/darkthumbs-linux.thumbnailer"
-rm -f "$PREFIX/share/mime/packages/darkthumbs.xml"
+# Menú contextual de Dolphin: puede estar en el prefijo o en XDG_DATA_HOME.
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+rm -f "$PREFIX/share/kio/servicemenus/akgthumbs-folder-icon.desktop"
+if [ "$DATA_HOME" != "$PREFIX/share" ]; then
+    rm -f "$DATA_HOME/kio/servicemenus/akgthumbs-folder-icon.desktop"
+fi
 
 if command -v update-mime-database >/dev/null 2>&1 && [ -d "$PREFIX/share/mime" ]; then
     update-mime-database "$PREFIX/share/mime" >/dev/null 2>&1 || true

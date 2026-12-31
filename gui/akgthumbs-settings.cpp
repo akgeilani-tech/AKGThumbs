@@ -77,7 +77,6 @@ QHash<QString, bool> readSettings()
         return values;
     }
 
-    bool hasFolderMenuKey = false;
     QTextStream in(&file);
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
@@ -94,8 +93,7 @@ QHash<QString, bool> readSettings()
         bool known = key == QLatin1String("large_enabled")
             || key == QLatin1String("large_confirm")
             || key == QLatin1String("folder_context_menu_enabled")
-            || key == QLatin1String("folder_context_menu_confirm")
-            || key == QLatin1String("folder_icons_enabled");
+            || key == QLatin1String("folder_context_menu_confirm");
         if (!known) {
             for (const Format &format : kFormats) {
                 if (key == formatId(format)) {
@@ -119,16 +117,7 @@ QHash<QString, bool> readSettings()
             continue;
         }
 
-        if (key == QLatin1String("folder_icons_enabled")) {
-            if (!hasFolderMenuKey) {
-                values[QStringLiteral("folder_context_menu_enabled")] = parsed;
-            }
-        } else {
-            if (key == QLatin1String("folder_context_menu_enabled")) {
-                hasFolderMenuKey = true;
-            }
-            values[key] = parsed;
-        }
+        values[key] = parsed;
     }
     return values;
 }
@@ -384,6 +373,7 @@ int main(int argc, char **argv)
     largeLayout->addLayout(folderConfirmRow);
     QObject::connect(folderIcons, &QCheckBox::toggled,
                      folderConfirm, &QWidget::setEnabled);
+
     layout->addWidget(largeGroup);
 
     auto *bottom = new QHBoxLayout;

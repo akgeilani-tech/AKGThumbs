@@ -313,7 +313,8 @@ fn write_atomic(
     )))
 }
 
-/// Bloqueo por directorio para evitar carreras entre thumbnailers de KIO.
+/// Bloqueo por directorio para evitar carreras entre invocaciones concurrentes
+/// de `--folder-icons` (menú contextual o CLI).
 struct FolderLock {
     path: PathBuf,
 }
@@ -331,7 +332,11 @@ impl FolderLock {
         for _ in 0..2 {
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(mut file) => {
-                    write!(file, "{}", std::process::id())?;
+                    if let Err(error) = write!(file, "{}", std::process::id()) {
+                        drop(file);
+                        let _ = fs::remove_file(&path);
+                        return Err(Error::Io(error));
+                    }
                     return Ok(Some(Self { path }));
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {

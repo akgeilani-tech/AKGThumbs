@@ -54,8 +54,6 @@ sh "$ROOT/scripts/build-settings-gui.sh" "$ROOT/target/release/AKGThumbs-setting
 install -Dm755 "$ROOT/target/release/$BIN" "$STAGE/usr/bin/$BIN"
 install -Dm755 "$ROOT/target/release/AKGThumbs-settings" \
     "$STAGE/usr/bin/AKGThumbs-settings"
-install -Dm644 "$ROOT/packaging/akgthumbs.desktop" \
-    "$STAGE/usr/share/applications/$NAME.desktop"
 sed "s|@BINDIR@/AKGThumbs|/usr/bin/$BIN|g" \
     "$ROOT/packaging/akgthumbs-settings.desktop.in" \
     > "$STAGE/usr/share/applications/$NAME-settings.desktop"

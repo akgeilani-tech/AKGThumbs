@@ -360,6 +360,7 @@ src/
 │   ├── cli.rs           parseo de argumentos
 │   ├── cache.rs         precálculo en la caché de KIO (7z sólidos grandes)
 │   ├── config.rs        límites y extensiones
+│   ├── dolphin.rs       `[PreviewSettings] Plugins` de dolphinrc
 │   ├── error.rs
 │   ├── context_menu.rs  menú contextual de Dolphin y confirmación
 │   ├── folder.rs        iconos de carpeta .folder.svg/.png/.ico y .directory
@@ -385,6 +386,7 @@ src/
 ├── scripts/release-rpm.sh              construye el .rpm para Fedora
 ├── scripts/uninstall.sh
 ├── THIRD-PARTY.md                      licencias completas de dependencias
+├── tests/folder_icons.rs               iconos de carpeta y menú contextual
 ├── tests/zip_integration.rs
 └── tests/slow_prompt.rs                aviso, bloqueo y generación en segundo plano
 ```

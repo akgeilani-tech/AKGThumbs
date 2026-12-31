@@ -190,22 +190,64 @@ fn folder_icons_command(input: &Path, recursive: bool, confirm: bool) -> Result<
     } else {
         None
     };
+    let mut first_error: Option<Error> = None;
     for directory in folder::directories(input, recursive) {
         if let Some(settings) = &menu_settings {
             if settings.folder_context_menu_confirm {
                 if let Some(icon) = folder::detect_icon(&directory) {
-                    if !context_menu::confirm(&directory, icon)? {
-                        continue;
+                    match context_menu::confirm(&directory, icon) {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(error) => {
+                            let message = format!(
+                                "No se pudo pedir confirmación para {}: {error}",
+                                directory.display()
+                            );
+                            if confirm {
+                                context_menu::show_error(&message);
+                            }
+                            println!("{}", message);
+                            if first_error.is_none() {
+                                first_error = Some(error);
+                            }
+                            continue;
+                        }
                     }
                 }
             }
         }
         match folder::apply(&directory) {
+            Ok(folder::Outcome::Skipped(reason)) if confirm => {
+                let message = format!(
+                    "No se pudo aplicar el icono en {}: {reason}",
+                    directory.display()
+                );
+                context_menu::show_error(&message);
+                println!("{}", message);
+                if first_error.is_none() {
+                    first_error = Some(Error::Archive(message));
+                }
+            }
             Ok(outcome) => println!("{}: {}", directory.display(), outcome.describe()),
-            Err(error) => println!("{}: error: {error}", directory.display()),
+            Err(error) => {
+                let message = format!(
+                    "No se pudo aplicar el icono en {}: {error}",
+                    directory.display()
+                );
+                if confirm {
+                    context_menu::show_error(&message);
+                }
+                println!("{}", message);
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
         }
     }
-    Ok(())
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Añade AKGThumbs a las vistas previas de Dolphin sin tocar otras casillas.

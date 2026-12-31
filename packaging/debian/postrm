@@ -8,6 +8,36 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
     fi
+
+    # Retira el menú contextual del usuario que instaló el paquete; es un
+    # archivo de datos de usuario y no lo borra dpkg.
+    remove_context_menu() {
+        name="$1"
+        case "$name" in
+            '' | root) return 1 ;;
+        esac
+        home="$(getent passwd "$name" 2>/dev/null | cut -d: -f6)"
+        [ -n "$home" ] || return 1
+        menu="$home/.local/share/kio/servicemenus/akgthumbs-folder-icon.desktop"
+        if command -v runuser >/dev/null 2>&1; then
+            runuser -u "$name" -- rm -f "$menu" >/dev/null 2>&1 || true
+            if command -v kbuildsycoca6 >/dev/null 2>&1; then
+                runuser -u "$name" -- kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+            fi
+        else
+            rm -f "$menu" >/dev/null 2>&1 || true
+        fi
+        return 0
+    }
+
+    installer="${SUDO_USER:-}"
+    if [ -z "$installer" ] && [ -n "${SUDO_UID:-}" ]; then
+        installer="$(getent passwd "$SUDO_UID" 2>/dev/null | cut -d: -f1)"
+    fi
+    if [ -z "$installer" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        installer="$(getent passwd "$PKEXEC_UID" 2>/dev/null | cut -d: -f1)"
+    fi
+    remove_context_menu "$installer" || true
 fi
 
 exit 0

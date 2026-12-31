@@ -136,7 +136,6 @@ impl Settings {
 
     pub fn parse(text: &str) -> Self {
         let mut settings = Self::default();
-        let mut has_folder_menu_key = false;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -167,16 +166,6 @@ impl Settings {
             if key == "folder_context_menu_enabled" {
                 if let Some(value) = parsed {
                     settings.folder_context_menu_enabled = value;
-                    has_folder_menu_key = true;
-                }
-                continue;
-            }
-            if key == "folder_icons_enabled" {
-                // Compatibilidad con la clave anterior al menú contextual.
-                if let Some(value) = parsed {
-                    if !has_folder_menu_key {
-                        settings.folder_context_menu_enabled = value;
-                    }
                 }
                 continue;
             }
@@ -297,7 +286,12 @@ pub fn run_dialog() -> Result<()> {
     if let Some(helper) = helper_path() {
         if let Ok(status) = Command::new(&helper).status() {
             if status.success() {
-                let _ = crate::context_menu::sync_from_settings();
+                if let Err(error) = crate::context_menu::sync_from_settings() {
+                    crate::context_menu::show_error(&format!(
+                        "No se pudo actualizar el menú contextual: {error}"
+                    ));
+                    return Err(error);
+                }
                 return Ok(());
             }
             // El helper no pudo arrancar (p. ej. falta libqt6widgets6):
@@ -419,7 +413,8 @@ pub fn report() -> String {
     ));
     text.push_str(&format!(
         "Menú contextual para icono de carpeta (.folder.svg/.png/.ico): {}\n\
-         Diálogo de confirmación: {}\n",
+         Diálogo de confirmación: {}\n\
+",
         if settings.folder_context_menu_enabled {
             "habilitado"
         } else {
@@ -429,7 +424,7 @@ pub fn report() -> String {
             "sí"
         } else {
             "no"
-        }
+        },
     ));
     match config_path() {
         Some(path) => {
@@ -498,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_folder_context_menu_options_and_migrates_old_key() {
+    fn parses_folder_context_menu_options() {
         let defaults = Settings::default();
         assert!(defaults.folder_context_menu_enabled);
         assert!(defaults.folder_context_menu_confirm);
@@ -520,12 +515,9 @@ mod tests {
             assert!(settings.folder_context_menu_confirm, "valor: {value}");
         }
 
-        let legacy = Settings::parse("folder_icons_enabled=false\n");
-        assert!(!legacy.folder_context_menu_enabled);
-        let preferred = Settings::parse(
-            "folder_icons_enabled=false\nfolder_context_menu_enabled=true\n",
-        );
-        assert!(preferred.folder_context_menu_enabled);
+        // La clave antigua ya no existe y se ignora.
+        let old = Settings::parse("folder_icons_enabled=false\n");
+        assert!(old.folder_context_menu_enabled);
         assert!(report().contains("Menú contextual"));
     }
 

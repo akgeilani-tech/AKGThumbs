@@ -13,9 +13,6 @@ use crate::{Error, Result};
 /// Id del thumbnailer instalado; coincide con el nombre del `.thumbnailer`.
 pub const PLUGIN_ID: &str = "AKGThumbs";
 
-/// Ids de versiones anteriores que se retiran al fusionar.
-const LEGACY_IDS: [&str; 2] = ["AKGThumbs-Linux", "darkthumbs-linux"];
-
 /// Resultado de `enable`, para decidir el mensaje sin repetir la lógica.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -96,31 +93,19 @@ pub fn find_plugins(text: &str) -> Option<String> {
 ///
 /// Devuelve `None` si no hay cambios que escribir. Una lista vacía devuelve
 /// `None`: significa que el usuario desactivó todas las vistas previas y no se
-/// sobrescribe. Los ids antiguos se retiran siempre.
+/// sobrescribe.
 pub fn merge_plugins(current: &str) -> Option<String> {
-    let original: Vec<String> = current
+    let mut plugins: Vec<String> = current
         .split(',')
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map(str::to_string)
         .collect();
-    if original.is_empty() {
+    if plugins.is_empty() || plugins.iter().any(|id| id == PLUGIN_ID) {
         return None;
     }
-
-    let mut cleaned: Vec<String> = original
-        .iter()
-        .filter(|id| !LEGACY_IDS.contains(&id.as_str()))
-        .cloned()
-        .collect();
-
-    if cleaned.iter().any(|id| id == PLUGIN_ID) {
-        // Solo hay cambio si se retiró algún id antiguo.
-        return (cleaned.len() != original.len()).then(|| cleaned.join(","));
-    }
-
-    cleaned.push(PLUGIN_ID.to_string());
-    Some(cleaned.join(","))
+    plugins.push(PLUGIN_ID.to_string());
+    Some(plugins.join(","))
 }
 
 /// Sustituye la línea `Plugins=` de `[PreviewSettings]` conservando el resto.
@@ -215,23 +200,6 @@ ToolButtonStyle=IconOnly
     #[test]
     fn leaves_already_enabled_list_unchanged() {
         assert_eq!(merge_plugins("a,AKGThumbs,b"), None);
-    }
-
-    #[test]
-    fn replaces_legacy_ids() {
-        assert_eq!(
-            merge_plugins("AKGThumbs-Linux,darkthumbs-linux,zip").as_deref(),
-            Some("zip,AKGThumbs")
-        );
-    }
-
-    #[test]
-    fn removes_legacy_ids_even_with_the_new_one() {
-        assert_eq!(
-            merge_plugins("AKGThumbs,darkthumbs-linux").as_deref(),
-            Some("AKGThumbs")
-        );
-        assert_eq!(merge_plugins("AKGThumbs"), None);
     }
 
     #[test]

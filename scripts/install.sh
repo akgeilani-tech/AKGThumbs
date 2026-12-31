@@ -92,13 +92,6 @@ sed "s|@BINDIR@/AKGThumbs|$(sed_escape "$exec_bin")|" \
 install -Dm644 "$tmp" "$SETTINGS_DESKTOP"
 install -Dm644 packaging/akgthumbs.png "$ICON_PATH"
 
-# Migración desde nombres anteriores: retirar binarios y thumbnailers viejos.
-rm -f "$BIN_DIR/AKGThumbs-Linux"
-rm -f "$THUMBNAILER_DIR/AKGThumbs-Linux.thumbnailer"
-rm -f "$BIN_DIR/darkthumbs-linux"
-rm -f "$THUMBNAILER_DIR/darkthumbs-linux.thumbnailer"
-rm -f "$MIME_DIR/packages/darkthumbs.xml"
-
 if command -v update-mime-database >/dev/null 2>&1; then
     update-mime-database "$MIME_DIR" >/dev/null 2>&1 ||
         printf 'aviso: update-mime-database falló; la casilla mostrará el MIME en vez de "AKGThumbs".\n' >&2

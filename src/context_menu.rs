@@ -37,16 +37,57 @@ pub fn menu_path() -> Option<PathBuf> {
 
 fn quote_exec(path: &Path) -> String {
     let text = path.to_string_lossy();
-    if text
-        .chars()
-        .any(|character| character.is_whitespace() || matches!(character, '"' | '\'' | '\\'))
-    {
-        format!(
-            "\"{}\"",
-            text.replace('\\', "\\\\").replace('"', "\\\"")
-        )
+    // En Exec, `%` literal se escribe `%%`; dentro de comillas dobles se
+    // escapan `\`, `"`, `$` y backtick (especificación Desktop Entry).
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
+        .replace('`', "\\`")
+        .replace('%', "%%");
+    let needs_quotes = text.chars().any(|character| {
+        character.is_whitespace()
+            || matches!(
+                character,
+                '"' | '\''
+                    | '\\'
+                    | '$'
+                    | '`'
+                    | '%'
+                    | '#'
+                    | ';'
+                    | '&'
+                    | '|'
+                    | '<'
+                    | '>'
+                    | '('
+                    | ')'
+                    | '{'
+                    | '}'
+                    | '['
+                    | ']'
+                    | '*'
+                    | '?'
+                    | '~'
+            )
+    });
+    if needs_quotes {
+        format!("\"{escaped}\"")
     } else {
-        text.into_owned()
+        escaped
+    }
+}
+
+/// Garantiza que el destino no sea un enlace simbólico ni un tipo especial.
+fn ensure_regular_or_absent(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_file() => Err(Error::Archive(format!(
+            "{} no es un archivo regular",
+            path.display()
+        ))),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::Io(error)),
     }
 }
 
@@ -131,6 +172,7 @@ fn refresh_services() {
 pub fn sync(enabled: bool) -> Result<bool> {
     let path = menu_path()
         .ok_or_else(|| Error::Archive("no se pudo determinar el directorio de datos".into()))?;
+    ensure_regular_or_absent(&path)?;
     if enabled {
         let executable = std::env::current_exe()?;
         let content = menu_template(&executable);
@@ -163,6 +205,32 @@ pub fn sync(enabled: bool) -> Result<bool> {
 /// Aplica el estado guardado en la configuración.
 pub fn sync_from_settings() -> Result<bool> {
     sync(Settings::load().folder_context_menu_enabled)
+}
+
+/// Muestra un error al usuario por diálogo (`kdialog` o `zenity`), sin fallar si
+/// no hay ninguno; la ruta del menú no tiene terminal visible.
+pub fn show_error(message: &str) {
+    if Command::new("kdialog")
+        .args(["--title", "AKGThumbs", "--icon", "akgthumbs", "--error", message])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        return;
+    }
+    let _ = Command::new("zenity")
+        .args([
+            "--error",
+            "--no-markup",
+            "--title=AKGThumbs",
+            &format!("--text={message}"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Pregunta al usuario antes de aplicar el icono. Devuelve `true` solo si
@@ -203,7 +271,14 @@ fn kdialog_yes_no(message: &str) -> std::io::Result<Option<bool>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    Ok(Some(status.success()))
+    match status.code() {
+        Some(0) => Ok(Some(true)),
+        Some(1) => Ok(Some(false)),
+        Some(code) => Err(std::io::Error::other(format!(
+            "kdialog falló con código {code}"
+        ))),
+        None => Err(std::io::Error::other("kdialog terminó por señal")),
+    }
 }
 
 fn zenity_question(message: &str) -> std::io::Result<bool> {
@@ -235,8 +310,11 @@ mod tests {
     }
 
     #[test]
-    fn template_quotes_executable_with_spaces() {
+    fn template_quotes_executable_with_spaces_and_special_chars() {
         let text = menu_template(Path::new("/ruta con espacios/AKGThumbs"));
         assert!(text.contains("Exec=\"/ruta con espacios/AKGThumbs\" --folder-icons --confirm %f"));
+
+        let escaped = quote_exec(Path::new("/opt/a$b`c%20/AKGThumbs"));
+        assert_eq!(escaped, "\"/opt/a\\$b\\`c%%20/AKGThumbs\"");
     }
 }
