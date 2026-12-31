@@ -95,6 +95,7 @@ pub struct Settings {
     pub large_files_confirm: bool,
     pub folder_context_menu_enabled: bool,
     pub folder_context_menu_confirm: bool,
+    pub folder_context_menu_subfolders: bool,
 }
 
 impl Default for Settings {
@@ -105,6 +106,7 @@ impl Default for Settings {
             large_files_confirm: true,
             folder_context_menu_enabled: true,
             folder_context_menu_confirm: true,
+            folder_context_menu_subfolders: false,
         }
     }
 }
@@ -175,6 +177,12 @@ impl Settings {
                 }
                 continue;
             }
+            if key == "folder_context_menu_subfolders" {
+                if let Some(value) = parsed {
+                    settings.folder_context_menu_subfolders = value;
+                }
+                continue;
+            }
             let Some(format) = Format::from_id(key) else {
                 continue;
             };
@@ -231,6 +239,15 @@ impl Settings {
         );
         text.push_str("folder_context_menu_confirm=");
         text.push_str(if self.folder_context_menu_confirm {
+            "true"
+        } else {
+            "false"
+        });
+        text.push_str(
+            "\n# Aplicar el icono también a las subcarpetas de la carpeta seleccionada.\n",
+        );
+        text.push_str("folder_context_menu_subfolders=");
+        text.push_str(if self.folder_context_menu_subfolders {
             "true"
         } else {
             "false"
@@ -414,7 +431,7 @@ pub fn report() -> String {
     text.push_str(&format!(
         "Menú contextual para icono de carpeta (.folder.svg/.png/.ico): {}\n\
          Diálogo de confirmación: {}\n\
-",
+         Aplicar a subcarpetas: {}\n",
         if settings.folder_context_menu_enabled {
             "habilitado"
         } else {
@@ -425,6 +442,11 @@ pub fn report() -> String {
         } else {
             "no"
         },
+        if settings.folder_context_menu_subfolders {
+            "sí"
+        } else {
+            "no"
+        }
     ));
     match config_path() {
         Some(path) => {
@@ -488,6 +510,7 @@ mod tests {
         settings.large_files_confirm = false;
         settings.folder_context_menu_enabled = false;
         settings.folder_context_menu_confirm = false;
+        settings.folder_context_menu_subfolders = true;
         let parsed = Settings::parse(&settings.to_config());
         assert_eq!(parsed, settings);
     }
@@ -497,6 +520,7 @@ mod tests {
         let defaults = Settings::default();
         assert!(defaults.folder_context_menu_enabled);
         assert!(defaults.folder_context_menu_confirm);
+        assert!(!defaults.folder_context_menu_subfolders);
 
         for value in ["false", "0", "no", "off"] {
             let settings =
@@ -505,6 +529,9 @@ mod tests {
             let settings =
                 Settings::parse(&format!("folder_context_menu_confirm={value}\n"));
             assert!(!settings.folder_context_menu_confirm, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_subfolders={value}\n"));
+            assert!(!settings.folder_context_menu_subfolders, "valor: {value}");
         }
         for value in ["true", "1", "yes", "on"] {
             let settings =
@@ -513,6 +540,9 @@ mod tests {
             let settings =
                 Settings::parse(&format!("folder_context_menu_confirm={value}\n"));
             assert!(settings.folder_context_menu_confirm, "valor: {value}");
+            let settings =
+                Settings::parse(&format!("folder_context_menu_subfolders={value}\n"));
+            assert!(settings.folder_context_menu_subfolders, "valor: {value}");
         }
 
         // La clave antigua ya no existe y se ignora.

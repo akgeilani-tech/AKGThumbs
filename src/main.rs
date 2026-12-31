@@ -190,6 +190,10 @@ fn folder_icons_command(input: &Path, recursive: bool, confirm: bool) -> Result<
     } else {
         None
     };
+    let recursive = recursive
+        || menu_settings
+            .as_ref()
+            .is_some_and(|settings| settings.folder_context_menu_subfolders);
     let mut first_error: Option<Error> = None;
     for directory in folder::directories(input, recursive) {
         if let Some(settings) = &menu_settings {

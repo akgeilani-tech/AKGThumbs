@@ -323,6 +323,49 @@ fn folder_icons_confirm_setting_false_does_not_invoke_dialog() {
 }
 
 #[test]
+fn folder_icons_menu_action_applies_to_subfolders_when_enabled() {
+    let env = Env::new("subfolders");
+    let folder = env.root.join("carpeta");
+    let child = folder.join("sub");
+    let nested = child.join("nieta");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(folder.join(".folder.svg"), b"svg").unwrap();
+    fs::write(child.join(".folder.png"), b"png").unwrap();
+    fs::write(nested.join(".folder.ico"), b"ico").unwrap();
+
+    // Por defecto (subcarpetas desactivado) solo se aplica a la carpeta indicada.
+    env.write_config(
+        "folder_context_menu_enabled=true\nfolder_context_menu_confirm=false\n",
+    );
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &folder,
+    ]);
+    assert!(folder.join(".directory").is_file());
+    assert!(!child.join(".directory").exists());
+    assert!(!nested.join(".directory").exists());
+
+    // Con la opción activa se aplica a toda la descendencia.
+    env.write_config(
+        "folder_context_menu_enabled=true\n\
+         folder_context_menu_confirm=false\n\
+         folder_context_menu_subfolders=true\n",
+    );
+    env.run(&[
+        Path::new("--folder-icons"),
+        Path::new("--confirm"),
+        &folder,
+    ]);
+    let child_text = fs::read_to_string(child.join(".directory")).unwrap();
+    assert!(child_text.contains("Icon=./.folder.png"), "contenido: {child_text}");
+    let nested_text = fs::read_to_string(nested.join(".directory")).unwrap();
+    assert!(nested_text.contains("Icon=./.folder.ico"), "contenido: {nested_text}");
+
+    fs::remove_dir_all(&env.root).unwrap();
+}
+
+#[test]
 fn folder_icons_confirm_without_icon_does_not_ask() {
     let env = Env::new("confirm-none");
     let folder = env.root.join("carpeta");

@@ -71,6 +71,7 @@ QHash<QString, bool> readSettings()
     values.insert(QStringLiteral("large_confirm"), true);
     values.insert(QStringLiteral("folder_context_menu_enabled"), true);
     values.insert(QStringLiteral("folder_context_menu_confirm"), true);
+    values.insert(QStringLiteral("folder_context_menu_subfolders"), false);
 
     QFile file(configPath());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -93,7 +94,8 @@ QHash<QString, bool> readSettings()
         bool known = key == QLatin1String("large_enabled")
             || key == QLatin1String("large_confirm")
             || key == QLatin1String("folder_context_menu_enabled")
-            || key == QLatin1String("folder_context_menu_confirm");
+            || key == QLatin1String("folder_context_menu_confirm")
+            || key == QLatin1String("folder_context_menu_subfolders");
         if (!known) {
             for (const Format &format : kFormats) {
                 if (key == formatId(format)) {
@@ -153,6 +155,9 @@ bool writeSettings(const QHash<QString, bool> &values)
     out << "# Mostrar diálogo de confirmación antes de aplicar el icono desde el menú.\n";
     out << "folder_context_menu_confirm="
         << (values.value(QStringLiteral("folder_context_menu_confirm"), true) ? "true" : "false") << '\n';
+    out << "# Aplicar el icono también a las subcarpetas de la carpeta seleccionada.\n";
+    out << "folder_context_menu_subfolders="
+        << (values.value(QStringLiteral("folder_context_menu_subfolders"), false) ? "true" : "false") << '\n';
     return file.commit();
 }
 
@@ -288,6 +293,8 @@ int main(int argc, char **argv)
             << (values.value(QStringLiteral("folder_context_menu_enabled"), true) ? "true" : "false") << '\n';
         out << "folder_context_menu_confirm="
             << (values.value(QStringLiteral("folder_context_menu_confirm"), true) ? "true" : "false") << '\n';
+        out << "folder_context_menu_subfolders="
+            << (values.value(QStringLiteral("folder_context_menu_subfolders"), false) ? "true" : "false") << '\n';
         return 0;
     }
 
@@ -374,6 +381,18 @@ int main(int argc, char **argv)
     QObject::connect(folderIcons, &QCheckBox::toggled,
                      folderConfirm, &QWidget::setEnabled);
 
+    auto *folderSubfolders = new QCheckBox(
+        QStringLiteral("Aplicar a subcarpetas"),
+        largeGroup);
+    folderSubfolders->setChecked(
+        current.value(QStringLiteral("folder_context_menu_subfolders"), false));
+    folderSubfolders->setEnabled(folderIcons->isChecked());
+    auto *folderSubfoldersRow = new QHBoxLayout;
+    folderSubfoldersRow->setContentsMargins(24, 0, 0, 0);
+    folderSubfoldersRow->addWidget(folderSubfolders);
+    largeLayout->addLayout(folderSubfoldersRow);
+    QObject::connect(folderIcons, &QCheckBox::toggled,
+                     folderSubfolders, &QWidget::setEnabled);
     layout->addWidget(largeGroup);
 
     auto *bottom = new QHBoxLayout;
@@ -407,6 +426,7 @@ int main(int argc, char **argv)
         values.insert(QStringLiteral("large_confirm"), largeConfirm->isChecked());
         values.insert(QStringLiteral("folder_context_menu_enabled"), folderIcons->isChecked());
         values.insert(QStringLiteral("folder_context_menu_confirm"), folderConfirm->isChecked());
+        values.insert(QStringLiteral("folder_context_menu_subfolders"), folderSubfolders->isChecked());
         if (!writeSettings(values)) {
             QMessageBox::critical(&dialog, QStringLiteral("AKGThumbs"),
                                   QStringLiteral("No se pudo guardar la configuración."));

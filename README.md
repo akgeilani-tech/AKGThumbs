@@ -210,11 +210,13 @@ que caduquen; el cambio afecta a las nuevas.
 
 En **Opciones especiales** también está **Habilitar cambio de icono de carpeta
 en el menú contextual** (`folder_context_menu_enabled`, activada por defecto) y,
-como opción dependiente, **Mostrar diálogo de confirmación**
-(`folder_context_menu_confirm`, activada por defecto). La primera instala o
+como opciones dependientes, **Mostrar diálogo de confirmación**
+(`folder_context_menu_confirm`, activada por defecto) y **Aplicar a subcarpetas**
+(`folder_context_menu_subfolders`, desactivada por defecto). La primera instala o
 retira la acción «Aplicar icono .folder» del menú contextual de Dolphin; la
-segunda pregunta antes de modificar `.directory`. El botón **?** junto a la
-casilla explica su uso.
+segunda pregunta antes de modificar `.directory`; la tercera extiende la acción
+a todos los subdirectorios de la carpeta seleccionada. El botón **?** junto a la
+casilla principal explica su uso.
 
 ### Iconos de carpeta
 
@@ -224,15 +226,16 @@ llamado `.folder.svg`, `.folder.png` o `.folder.ico`. Si hay varios, se usa
 
 Con la opción del menú contextual activada, en Dolphin haz clic derecho sobre la
 carpeta y elige **«Aplicar icono .folder»**. AKGThumbs escribe o actualiza el
-archivo oculto `.directory` de esa carpeta (solo la seleccionada) con
-`[Desktop Entry] Icon=./.folder.<ext>`, conservando `[Dolphin]` y el resto de
-claves. Si no existe ningún `.folder.*` no se toca `.directory` ni se borra un
-icono existente. La escritura es atómica, se protege con un bloqueo por
-directorio y no se ejecuta ningún proceso en segundo plano ni escaneo.
+archivo oculto `.directory` de esa carpeta (y de sus subcarpetas si **Aplicar a
+subcarpetas** está marcada) con `[Desktop Entry] Icon=./.folder.<ext>`,
+conservando `[Dolphin]` y el resto de claves. Si no existe ningún `.folder.*` no
+se toca `.directory` ni se borra un icono existente. La escritura es atómica, se
+protege con un bloqueo por directorio y no se ejecuta ningún proceso en segundo
+plano ni escaneo.
 
 También funciona por terminal con `AKGThumbs --folder-icons <carpeta>` o
-`--recursive` para subcarpetas; el menú contextual solo actúa sobre la carpeta
-seleccionada. Si desmarcas la casilla del menú, la acción se retira de Dolphin.
+`--recursive` para subcarpetas. Si desmarcas la casilla del menú, la acción se
+retira de Dolphin.
 
 Pulsa **F5** en Dolphin (o reinícialo) para ver el cambio; si editas el contenido
 de un icono con el mismo nombre puede hacer falta reiniciar Dolphin por su caché
