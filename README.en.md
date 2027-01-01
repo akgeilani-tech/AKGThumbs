@@ -8,7 +8,7 @@
 
 <br clear="left">
 
-<p>
+<p align="right">
   <a href="https://github.com/akgeilani-tech/AKGThumbs/releases"><img src="assets/btn-download.svg" height="44" alt="Download"></a>
   <a href="document.en.md"><img src="assets/btn-docs-en.svg" height="44" alt="Documentation"></a>
 </p>
