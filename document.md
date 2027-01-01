@@ -1,4 +1,4 @@
-<img src="assets/icon.jpg" width="64" hspace="16" vspace="6" style="margin: 0 16px 6px 0;" align="left" alt="AKGThumbs">
+<img src="assets/icon.png" width="64" hspace="16" vspace="6" style="margin: 0 16px 6px 0;" align="left" alt="AKGThumbs">
 
 # AKGThumbs: documentación
 

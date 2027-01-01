@@ -2,7 +2,7 @@
 
 [Español](README.md) | **English**
 
-<img src="assets/icon.jpg" width="96" hspace="18" vspace="8" style="margin: 0 18px 8px 0;" align="left" alt="AKGThumbs">
+<img src="assets/icon.png" width="96" hspace="18" vspace="8" style="margin: 0 18px 8px 0;" align="left" alt="AKGThumbs">
 
 **AKGThumbs**: Fast thumbnails for 7z, RAR, ZIP, EPUB and comics in KDE Plasma 6 and Dolphin.
 
